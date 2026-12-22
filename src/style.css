@@ -459,15 +459,49 @@ kbd {
 }
 .credits {
   position: absolute;
-  bottom: 0;
-  right: 0;
+  bottom: 4px;
+  right: 9px;
   font:
     11px/1.55 Arial,
     sans-serif;
   background: #ffffffe6;
   color: #4f636c;
-  padding: 0 6px;
-  border-radius: 4px 0 0 0;
+  padding: 3px;
+  border-radius: 12px;
+}
+.credits summary {
+  display: flex;
+  cursor: pointer;
+  float: right;
+  list-style: none;
+}
+.credits svg {
+  height: 15px;
+  width: 15px;
+}
+.credits a {
+  color: inherit;
+  margin: 0 6px;
+}
+.palette {
+  display: inline-block;
+  width: 22px;
+  height: 12px;
+  border-radius: 3px;
+  background: linear-gradient(115deg, #00756b 0% 28%, white 28% 34%, #2658aa 34% 63%, white 63% 69%, #bb4c1d 69%);
+}
+.sourceBtn .palette {
+  height: 15px;
+  width: 24px;
+}
+.row .badge {
+  padding-left: 8px;
+}
+.badge {
+  font-variant-numeric: tabular-nums;
+}
+.stats div:last-child b {
+  font-size: clamp(16px, 1.48vw, 22px);
 }
 .tooltip {
   position: absolute;
@@ -1484,6 +1518,9 @@ article > button:not(.close) {
   }
 }
 @media (max-width: 400px) {
+  .stats div:last-child b {
+    font-size: 15px;
+  }
   nav svg {
     display: none;
   }
@@ -1507,6 +1544,15 @@ article > button:not(.close) {
   }
   .stats:has(> div:nth-child(4)) span {
     font-size: 9.6px;
+  }
+}
+@media (max-width: 740px) {
+  .credits {
+    right: 13px;
+    bottom: 2px;
+  }
+  .controls {
+    bottom: 28px;
   }
 }
 @media (max-height: 620px) and (min-width: 741px) {

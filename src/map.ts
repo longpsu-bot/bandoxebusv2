@@ -34,7 +34,7 @@ const round = { 'line-cap': 'round', 'line-join': 'round' }
 const txt = { 'text-font': family, 'text-field': ['get', 'n'], 'text-size': 12, 'text-padding': 7 }
 const halo = { 'text-color': '#465b62', 'text-halo-color': '#f9faf8', 'text-halo-width': 1.7 }
 const zoom = (...values: any[]) => ['interpolate', ['linear'], ['zoom'], ...values]
-const laneWidth = zoom(7, 0.7, 10, 1.8, 12, 2.8, 16, 5.4)
+const laneWidth = zoom(7, 0.65, 10, 1.55, 12, 2.55, 16, 5.1)
 
 export const HOME: XY = [106.699, 10.803]
 export type Drawing = 'polygon' | 'circle' | 'rectangle' | 'edit' | ''
@@ -48,7 +48,9 @@ export class Atlas {
   lastStops?: Scope | string
   lastVolume?: Scope | string
   loadedLayers = false
-  previousLabels = ''
+  multi = true
+  hovering = ''
+  networkOpacity = 0.78
   previousCodes = ''
   firstLoad = true
   floating = false
@@ -117,6 +119,7 @@ export class Atlas {
         this.hideTip()
         return
       }
+      this.hover(v.kind === 'route' ? v.id : undefined)
       let text = ''
       if (v.kind === 'stop') {
         const s = store.s.get(v.id)!
@@ -157,6 +160,7 @@ export class Atlas {
     this.data('local', location.origin + '/data/local.json')
   }
   hideTip() {
+    if (!this.tooltip.hidden) this.hover()
     this.tooltip.hidden = true
     if (!this.tool) this.map.getCanvas().style.cursor = ''
     if (this.pointer) {
@@ -179,8 +183,8 @@ export class Atlas {
               'tickets',
               'stops',
               'badge',
-              'activeLine',
               'network',
+              'activeLine',
               ...(mode === 'wards' && !this.session?.route ? ['wardsFill'] : []),
             ]
     const items = this.map.queryRenderedFeatures(
@@ -242,13 +246,19 @@ export class Atlas {
     source('city', fc([ft(await fetch('/data/city.json').then((r) => r.json()))]))
     const routeFc = fc(
       d.routes.flatMap((r) =>
-        r.variants.map((v) => ft(line(v.coords), { key: r.code, n: r.code, v: v.key, out: v.out })),
+        r.variants.map((v) =>
+          ft(line(v.coords), { key: r.code, n: r.code, v: v.key, out: v.out, color: r.color }),
+        ),
       ),
     )
     source('lines', routeFc, { tolerance: 0.23 })
     const badges = d.routes.map((r, i) => {
       const c = r.variants[0].coords
-      return ft(pt(c[Math.floor(c.length * (0.12 + ((i * 37) % 76) / 100))]), { key: r.code, n: r.code })
+      return ft(pt(c[Math.floor(c.length * (0.12 + ((i * 37) % 76) / 100))]), {
+        key: r.code,
+        n: r.code,
+        color: r.color,
+      })
     })
     source('pills', fc(badges))
     for (const id of ['scope', 'focus', 'axes', 'pin', 'outside']) source(id)
@@ -310,6 +320,13 @@ export class Atlas {
     add('city', 'line', 'city', { 'line-width': 2, 'line-color': '#53766f', 'line-opacity': 0.85 })
     add('scopeBg', 'fill', 'scope', { 'fill-color': '#04b698', 'fill-opacity': 0.08 })
     add(
+      'networkCase',
+      'line',
+      'lines',
+      { 'line-color': '#fff', 'line-width': zoom(7, 1.5, 10, 2.9, 12, 4.2, 16, 7.5), 'line-opacity': 0.8 },
+      round,
+    )
+    add(
       'network',
       'line',
       'lines',
@@ -329,7 +346,7 @@ export class Atlas {
       'activeLine',
       'line',
       'focus',
-      { 'line-width': zoom(8, 2, 13, 4.3, 17, 7), 'line-color': ['case', ['get', 'out'], '#007e72', '#d46020'] },
+      { 'line-width': zoom(8, 2, 13, 4.3, 17, 7), 'line-color': ['get', 'color'] },
       round,
     )
     add(
@@ -443,7 +460,7 @@ export class Atlas {
     ctx.fillStyle = '#ffFFff'
     ctx.fill()
     ctx.lineWidth = 2
-    ctx.strokeStyle = '#6aaaa0'
+    ctx.strokeStyle = '#afbdc1'
     ctx.stroke()
     m.addImage('plate', ctx.getImageData(0, 0, 80, 42), {
       pixelRatio: 2,
@@ -459,7 +476,7 @@ export class Atlas {
         ...txt,
         'text-font': ['Arial Bold'],
         'text-padding': 18,
-        'icon-padding': 23,
+        'icon-padding': 28,
         'text-size': 11.5,
         'icon-image': 'plate',
         'icon-text-fit': 'both',
@@ -545,7 +562,7 @@ export class Atlas {
   show(key: string, v: boolean) {
     this.map.setLayoutProperty(key, 'visibility', v ? 'visible' : 'none')
   }
-  update(sel: Selection, view: View, layers: Visibility) {
+  update(sel: Selection, view: View, layers: Visibility, multi: boolean) {
     if (!this.ready) return
     const m = this.map,
       { mode, scope, route } = sel,
@@ -561,8 +578,26 @@ export class Atlas {
     const showRoutes = layers.network
     const soft = wardMode || showV || roadMode || !!route
     this.show('network', showRoutes)
-    m.setPaintProperty('network', 'line-color', soft && (!scope || roadMode) ? '#5c8f95' : '#008475')
-    m.setPaintProperty('network', 'line-opacity', route ? 0.11 : scope && !roadMode ? 0.68 : soft ? 0.36 : 0.63)
+    this.show('networkCase', showRoutes && !soft)
+    this.multi = multi
+    this.hovering = ''
+    m.setPaintProperty('activeLine', 'line-color', multi ? ['get', 'color'] : '#00776b')
+    m.setPaintProperty('badge', 'text-color', multi ? ['get', 'color'] : '#00655d')
+    m.setPaintProperty('badge', 'text-opacity', 1)
+    m.setPaintProperty('badge', 'icon-opacity', 1)
+    m.setPaintProperty(
+      'network',
+      'line-color',
+      soft && (!scope || roadMode || sel.tab === 'tickets') ? '#6e9295' : multi ? ['get', 'color'] : '#008475',
+    )
+    this.networkOpacity = route?.code
+      ? 0.09
+      : scope && !roadMode && sel.tab !== 'tickets'
+        ? 0.87
+        : soft
+          ? 0.29
+          : 0.86
+    m.setPaintProperty('network', 'line-opacity', this.networkOpacity)
     const codes = view.visible.map((r) => r.code)
     const key = JSON.stringify([!!route, codes])
     if (this.previousCodes !== key) {
@@ -572,10 +607,14 @@ export class Atlas {
           ? null
           : ['in', ['get', 'key'], ['literal', codes]]
       m.setFilter('network', f)
+      m.setFilter('networkCase', f)
       m.setFilter('badge', f)
     }
     if (!same) {
-      this.data('focus', fc(variants.map((v) => ft(line(v.coords), { key: route?.code, out: v.out }))))
+      this.data(
+        'focus',
+        fc(variants.map((v) => ft(line(v.coords), { key: route?.code, out: v.out, color: route?.color }))),
+      )
       this.data(
         'axes',
         fc((roadMode ? (scope ? [scope] : this.store.mainRoads) : []).map((a) => ft(a.geometry, { key: a.id }))),
@@ -642,8 +681,16 @@ export class Atlas {
   }
   hover(c?: string) {
     if (!this.ready || this.session?.route) return
+    if (this.hovering === (c || '')) return
+    this.hovering = c || ''
     const r = c ? this.store.r.get(c) : undefined
-    this.data('focus', fc(r ? r.variants.map((v) => ft(line(v.coords), { key: c, out: true })) : []))
+    this.map.setPaintProperty('network', 'line-opacity', r?.code?.length ? 0.13 : this.networkOpacity)
+    for (const key of ['text-opacity', 'icon-opacity'])
+      this.map.setPaintProperty('badge', key, r?.code ? ['case', ['==', ['get', 'key'], c!], 1, 0.2] : 1)
+    this.data(
+      'focus',
+      fc(r ? r.variants.map((v) => ft(line(v.coords), { key: c, out: v.out, color: r.color })) : []),
+    )
   }
   fit(g: Geometry) {
     const small = this.map.getContainer().offsetWidth < 560

@@ -1,15 +1,20 @@
 import type { Geometry, Feature, FeatureCollection, Position } from 'geojson'
 export type XY = [number, number]
 export type Variant = {
+  raw: string
+  time: string
+  freq: string
   name: string
   key: string
   stops: number[]
   coords: XY[]
+  sections?: (number | XY)[][]
   out: boolean
   km: number
   wards?: string[]
 }
 export type Route = {
+  color: string
   code: string
   name: string
   type: string
@@ -93,6 +98,7 @@ export const nameOf = (w: Scope) => (w.kind ? w.kind + ' ' + w.name : w.name)
 export const sum = (ts: Ticket[]) => ts.reduce((v, t) => v + t.total, 0)
 export const stopCount = (r: Route) => new Set(r.variants.flatMap((v) => v.stops)).size
 export function category(r: Route) {
+  if (r.type === 'Metro' || r.type === 'Buýt sông') return r.type
   return r.type.startsWith('Học')
     ? 'Học sinh'
     : r.type.includes('Du lịch')
@@ -150,7 +156,10 @@ export class Store {
       this.searchText.push(norm(item.title + ' ' + item.subtitle + ' ' + extra))
     }
     for (const r of data.routes)
-      add({ kind: 'route', id: r.code, title: r.code, subtitle: r.name }, 'tuyến ' + r.code)
+      add(
+        { kind: 'route', id: r.code, title: r.code, subtitle: r.name + (r.code === '08' ? ' · gồm 08 TC' : '') },
+        'tuyến ' + r.code,
+      )
     for (const w of data.wards) add({ kind: 'ward', id: w.id, title: nameOf(w), subtitle: 'Địa bàn' }, w.name)
     for (const a of data.roads)
       add(
@@ -181,7 +190,8 @@ export class Store {
     return id && this.w.has(id) ? nameOf(this.w.get(id)!) : 'Ngoài ranh TP.HCM'
   }
   search(q: string) {
-    const k = norm(q),
+    const query = norm(q)
+    const k = /^(tuyen)?0?8(tc)?$/.test(query.replaceAll(' ', '')) ? '08' : query,
       words = k.split(' ')
     if (!k) return []
     return this.searchText
@@ -248,27 +258,27 @@ export async function exportView(fmt: string, sel: Selection, view: View) {
   const { scope, route } = sel,
     { stops, tickets, visible, variants } = view
   const source =
-    'eBMS 20/12/2026 · GoAFC 01/10–30/11/2026 · Bình quân ngày = tổng vé hai chiều / 61 ngày. Vị trí vé độc lập với trạm eBMS.' +
+    'Kỳ vé 01/10–30/11/2026 · Bình quân theo 61 ngày, gộp hai chiều. Vị trí ghi nhận vé có thể lệch điểm dừng.' +
     (sel.mode === 'roads' && scope ? ' Trạm tham khảo trong 25 m, có tuyến chạy dọc trục.' : '')
   const name = route ? 'Tuyến ' + route.code : scope ? nameOf(scope) : 'Toàn mạng'
   const base = 'Buyt_TPHCM_' + norm(name).replaceAll(' ', '_')
   if (fmt === 'geojson') {
     const features: Feature[] = []
-    if (scope) features.push(ft(scope.geometry, { name, source }))
+    if (scope) features.push(ft(scope.geometry, { name }))
     for (const r of visible)
       for (const v of route ? variants : r.variants)
-        features.push(ft(line(v.coords), { code: r.code, id: v.key, name: v.name, source: 'eBMS 20/12/2026' }))
+        features.push(
+          ft(line(v.coords), { code: r.code, id: v.key, name: v.name, ma_luot: v.raw, color: r.color }),
+        )
     for (const s of stops)
-      features.push(
-        ft(pt(s.xy), { code: s.ref, stopId: s.id, name: s.name, street: s.street, source: 'eBMS 20/12/2026' }),
-      )
+      features.push(ft(pt(s.xy), { code: s.ref, stopId: s.id, name: s.name, street: s.street }))
     for (const t of tickets)
       features.push(
         ft(pt(t.xy), {
           name: t.name,
           ve_bq_ngay: dailyAverage(t.total),
           so_ngay: DAYS,
-          source: 'GoAFC 01/10–30/11/2026',
+          ky_ve: '01/10–30/11/2026',
         }),
       )
     saveFile(new Blob([JSON.stringify(fc(features))], { type: 'application/geo+json' }), base + '.geojson')
@@ -277,9 +287,27 @@ export async function exportView(fmt: string, sel: Selection, view: View) {
   const sheets: any[] = [
     [
       'Tuyến',
-      ['Mã tuyến', 'Tên tuyến', 'Loại hình', 'Biến thể', 'Cự ly eBMS (km)', 'Điểm dừng', 'Đơn vị vận tải'],
+      [
+        'Mã tuyến',
+        'Tên tuyến',
+        'Loại hình',
+        'Mã lượt',
+        'Hướng tuyến',
+        'Cự ly (km)',
+        'Điểm dừng',
+        'Đơn vị vận tải',
+      ],
       visible.flatMap((r) =>
-        (route ? variants : r.variants).map((v) => [r.code, r.name, r.type, v.name, v.km, v.stops.length, r.org]),
+        (route ? variants : r.variants).map((v) => [
+          r.code,
+          r.name,
+          r.type,
+          v.raw,
+          v.name,
+          v.km,
+          v.stops.length,
+          r.org,
+        ]),
       ),
     ],
   ]
@@ -291,14 +319,14 @@ export async function exportView(fmt: string, sel: Selection, view: View) {
     ])
   if (stops.length)
     sheets.push([
-      'Trạm eBMS',
+      'Điểm dừng',
       ['STT', 'ID trạm', 'Tên trạm', 'Đường', 'Tuyến qua trạm', 'Kinh độ', 'Vĩ độ'],
       stops.map((s, i) => [i + 1, s.id, s.name, s.street, s.routes.join(', '), ...s.xy]),
     ])
   if (tickets.length)
     sheets.push([
-      'Vị trí GoAFC',
-      ['Tên vị trí', 'Lượt vé/ngày', 'Vé/ngày thuộc ID ngừng dùng', 'Mã tuyến GoAFC', 'Kinh độ', 'Vĩ độ'],
+      'Vị trí ghi nhận vé',
+      ['Tên vị trí', 'Lượt vé/ngày', 'Vé/ngày thuộc ID ngừng dùng', 'Mã tuyến', 'Kinh độ', 'Vĩ độ'],
       tickets.map((t) => [
         t.name,
         dailyAverage(t.total),

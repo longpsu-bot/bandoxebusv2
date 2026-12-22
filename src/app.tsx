@@ -120,7 +120,7 @@ const labels: Record<string, string> = {
 }
 const symbols = { route: BusFront, stop: MapPin, ticket: TicketIcon, ward: MapPinned, road: Waypoints }
 const iconSize = 17
-const north = 'eBMS 20/12/2026'
+
 const period = '01/10 – 30/11/2026'
 const displayTitle = (s: Selection) =>
   s.route
@@ -160,7 +160,7 @@ function App({ db }: { db: Store }) {
     [hidden, collapse] = useState(false),
     [width, setWidth] = useState(0)
   const [mobile, setMobile] = useState(false)
-  const [isBig, expand] = useState(false)
+  const [multi, colorMode] = useState(true)
   const { route, mode, scope, tab, dir } = sel
   const view = useMemo(() => db.view(sel), [db, sel])
   const results = useMemo(() => db.search(q), [q, db])
@@ -228,7 +228,10 @@ function App({ db }: { db: Store }) {
   function pick(v: Pick, fly = true) {
     if (v.kind === 'route') {
       const r = db.r.get(v.id)
-      if (r && r !== route) go({ ...sel, route: r, scope: undefined, dir: 0, tab: 'stops', filter: '' })
+      const tc = r?.code === '08' && /^(?:tuyen)?0?8tc$/.test(norm(q).replaceAll(' ', ''))
+      const di = tc ? r!.variants.findIndex((v) => v.raw === '08_TC') : 0
+      if (r && (r !== route || tc))
+        go({ ...sel, route: r, scope: undefined, dir: Math.max(0, di), tab: 'stops', filter: '' })
       else clearDetail()
     } else if (v.kind === 'ward' || v.kind === 'road') {
       const w = v.kind === 'road' ? db.roads.find((a) => a.id === v.id)! : db.w.get(v.id)!
@@ -301,8 +304,8 @@ function App({ db }: { db: Store }) {
     if (!a) return
     a.onPick = pickAt
     a.onShape = area
-    if (ready) a.update(sel, view, layers)
-  }, [sel, view, layers, ready, tool, back])
+    if (ready) a.update(sel, view, layers, multi)
+  }, [sel, view, layers, ready, tool, back, multi])
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.key === 'Escape') {
@@ -365,7 +368,7 @@ function App({ db }: { db: Store }) {
             : ['routes', 'stops', 'tickets']
   const stats: (string | number)[][] = route
     ? [
-        [num(trip?.km || 0, 3), 'km theo eBMS'],
+        [num(trip?.km || 0, 3), 'km'],
         [view.stops.length, 'Điểm dừng'],
         [trip?.wards?.length || 0, 'Địa bàn'],
       ]
@@ -383,12 +386,12 @@ function App({ db }: { db: Store }) {
           ]
         : isRoad
           ? [
-              [scope!.count!, 'Tuyến gộp'],
+              [view.routes.length, 'Tuyến'],
               [view.tickets.length, 'Vị trí vé'],
               [formatDaily(view.total), 'Lượt vé/ngày'],
             ]
           : [
-              [view.routes.length, 'Mã tuyến'],
+              [view.routes.length, 'Tuyến'],
               ...(scope ? [[view.served.length, 'Có trạm']] : []),
               [num(view.stops.length), 'Điểm dừng'],
               [formatDaily(view.total), 'Lượt vé/ngày'],
@@ -408,7 +411,16 @@ function App({ db }: { db: Store }) {
             ? scope.km[id]
             : view.stops.filter((s) => s.routes.includes(r.code)).length
           : stopCount(r)
-        return { id, k: 'route', code: r.code, title: r.name, sub: details, value: count, extra: r.org, x: i }
+        return {
+          id,
+          k: 'route',
+          code: r.code,
+          title: r.name,
+          sub: details,
+          value: count,
+          extra: r.org + (r.code === '08' ? ' 08_TC 8TC 08TC 8 TC' : ''),
+          x: i,
+        }
       }
       if (tab === 'stops') {
         const s: Stop = v
@@ -447,7 +459,7 @@ function App({ db }: { db: Store }) {
           ' · ' +
           formatDaily(a.total) +
           ' vé/ngày',
-        value: a.count ?? Object.keys(a.km).length,
+        value: Object.keys(a.km).length,
         extra: a.id,
         x: i,
       }
@@ -486,12 +498,18 @@ function App({ db }: { db: Store }) {
     el.addEventListener('pointermove', move)
     el.addEventListener('lostpointercapture', () => el.removeEventListener('pointermove', move), { once: true })
   }
+  const ink = (code: string) => (multi ? db.r.get(code)?.color || '#006e64' : '#006e64')
+  const tagStyle = (code: string) => ({
+    color: ink(code),
+    backgroundColor: ink(code) + '15',
+    boxShadow: 'inset 3px 0 ' + ink(code),
+  })
   const tip = (code: string) => {
     if (code) atlas.current?.hover(code)
   }
   return (
     <div
-      className={'app' + (hidden ? ' collapsed' : '') + (isBig ? ' expanded' : '') + (mobile ? ' mobile' : '')}
+      className={'app' + (hidden ? ' collapsed' : '') + (mobile ? ' mobile' : '')}
       style={width ? ({ '--panel': width + 'px' } as any) : undefined}
     >
       <header>
@@ -507,8 +525,13 @@ function App({ db }: { db: Store }) {
             </button>
           ))}
         </nav>
-        <button className="sourceBtn" onClick={() => setPopup('info')} data-menu>
-          <Database /> <span>Nguồn dữ liệu</span>
+        <button
+          className="sourceBtn"
+          title="Đổi cách tô màu tuyến"
+          aria-pressed={multi}
+          onClick={() => colorMode(!multi)}
+        >
+          <i className={multi ? 'palette' : 'swatch'} /> <span>{multi ? 'Màu theo tuyến' : 'Một màu'}</span>
         </button>
       </header>
       <main>
@@ -657,8 +680,8 @@ function App({ db }: { db: Store }) {
                   <label>Lớp bản đồ</label>
                   {Object.entries({
                     network: 'Mạng tuyến',
-                    stops: 'Điểm dừng eBMS',
-                    volume: 'Vị trí vé GoAFC',
+                    stops: 'Điểm dừng',
+                    volume: 'Vị trí ghi nhận vé',
                     wards: 'Ranh phường, xã',
                     roads: 'Đường giao thông',
                     labels: 'Tên địa danh',
@@ -750,7 +773,7 @@ function App({ db }: { db: Store }) {
           <div className="legend floating">
             {route ? (
               <span>
-                <i className={trip && !trip.out ? 'swatch backColor' : 'swatch'} />
+                <i className="swatch" style={{ borderColor: ink(route.code) }} />
                 {trip?.out ? 'Lượt đi' : 'Lượt về'}
               </span>
             ) : layers.volume ? (
@@ -767,8 +790,8 @@ function App({ db }: { db: Store }) {
               <>
                 {layers.network && (
                   <span>
-                    <i className="swatch" />
-                    Tuyến buýt
+                    <i className={multi ? 'palette' : 'swatch'} />
+                    Mạng tuyến
                   </span>
                 )}
                 {isRoad && (
@@ -790,17 +813,25 @@ function App({ db }: { db: Store }) {
               </>
             )}
           </div>
-          <div className="credits">© OpenStreetMap contributors · MapLibre</div>
+          <details className="credits">
+            <summary aria-label="Ghi công bản đồ">
+              <Info />
+            </summary>
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+              © OpenStreetMap contributors
+            </a>
+          </details>
           {junction.length > 0 && (
             <div className="detail floating">
               <button aria-label="Đóng" className="close" onClick={clearDetail}>
                 <X />
               </button>
-              <strong>{junction.length} mã tuyến tại đây</strong>
+              <strong>{junction.length} tuyến tại đây</strong>
               <div className="tags">
                 {junction.map((p) => (
                   <button
                     key={p.id}
+                    style={tagStyle(p.id)}
                     onMouseEnter={() => tip(p.id)}
                     onMouseLeave={() => atlas.current?.hover()}
                     onClick={() => pick(p)}
@@ -816,17 +847,17 @@ function App({ db }: { db: Store }) {
               <button className="close" aria-label="Đóng" onClick={clearDetail}>
                 <X />
               </button>
-              <label>{tk ? 'VỊ TRÍ VÉ GOAFC' : 'ĐIỂM DỪNG EBMS'}</label>
+              <label>{tk ? 'VỊ TRÍ GHI NHẬN VÉ' : 'ĐIỂM DỪNG'}</label>
               <h3>{st?.name || tk?.name}</h3>
               {st ? (
                 <>
                   <p>{[st.street, db.ward(st.ward)].filter(Boolean).join(' · ')}</p>
                   <p>
-                    {st.ref} · ID {st.id} · {st.status}
+                    {st.ref} · {st.status}
                   </p>
                   <div className="tags">
                     {st.routes.map((c) => (
-                      <button key={c} onClick={() => pick({ kind: 'route', id: c })}>
+                      <button key={c} style={tagStyle(c)} onClick={() => pick({ kind: 'route', id: c })}>
                         {c}
                       </button>
                     ))}
@@ -845,7 +876,7 @@ function App({ db }: { db: Store }) {
                         .sort((a, b) => b[1] - a[1])
                         .map(([k, n]) => (
                           <div key={k}>
-                            <span>Mã GoAFC {k}</span>
+                            <span>Tuyến {k}</span>
                             <b>{formatDaily(n)} vé/ngày</b>
                           </div>
                         ))}
@@ -855,7 +886,7 @@ function App({ db }: { db: Store }) {
                 )
               )}
               <div className="compare">
-                <strong>{st ? 'Vị trí vé GoAFC' : 'Trạm eBMS'} trong 20 m</strong>
+                <strong>{st ? 'Vị trí ghi nhận vé' : 'Trạm'} trong 20 m</strong>
                 {(st?.nearby || tk?.nearby || []).map(([id, d]) => {
                   const other = st ? db.t[id] : db.s.get(id)!
                   return (
@@ -944,8 +975,14 @@ function App({ db }: { db: Store }) {
                       className={dir === i ? 'active' : ''}
                       onClick={() => go({ ...sel, dir: i }, 'stay')}
                     >
-                      <i className={v.out ? 'swatch' : 'swatch backColor'} />
-                      {route.variants.length > 2 ? 'Nhánh ' + (i + 1) : v.out ? 'Lượt đi' : 'Lượt về'}
+                      <i className="swatch" style={{ borderColor: ink(route.code) }} />
+                      {v.raw === '08_TC'
+                        ? '08 TC'
+                        : route.variants.length > 2 && route.code !== '08'
+                          ? 'Nhánh ' + (i + 1)
+                          : v.out
+                            ? 'Lượt đi'
+                            : 'Lượt về'}
                     </button>
                   ))}
                 </div>
@@ -987,11 +1024,11 @@ function App({ db }: { db: Store }) {
               <details className="routeInfo">
                 <summary>
                   <Clock3 />
-                  {route.time || 'Giờ hoạt động chưa rõ'} <span>Thông tin tuyến</span>
+                  {trip?.time || 'Chưa có giờ hoạt động'} <span>Thông tin tuyến</span>
                   <ChevronDown />
                 </summary>
                 <p>
-                  {route.type} · {route.freq ? 'Giãn cách ' + route.freq + ' phút' : 'Chưa có giãn cách'}
+                  {route.type} · {trip?.freq ? 'Giãn cách ' + trip.freq + ' phút' : 'Chưa có giãn cách'}
                 </p>
                 <p>{route.org}</p>
                 <p>{trip?.wards?.map((id) => db.w.get(id)?.name).join(' · ')}</p>
@@ -1000,12 +1037,12 @@ function App({ db }: { db: Store }) {
               <small className="notice">
                 {tab === 'stops'
                   ? 'Trạm tham khảo cách trục tối đa 25 m, có tuyến chạy dọc trục.'
-                  : 'Bảng có ' + view.routes.length + ' mã eBMS trước khi gộp. Độ dài cộng các biến thể.'}
+                  : 'Bảng có ' + view.routes.length + ' tuyến. Độ dài cộng các lượt trên trục.'}
                 {scope.review ? ' Còn ' + scope.review + ' vị trí vé cần rà soát.' : ''}
               </small>
             ) : scope ? (
               <small className="notice">
-                {view.routes.length - view.served.length} mã chỉ đi qua · Độ dài cộng các biến thể
+                {view.routes.length - view.served.length} tuyến chỉ đi qua · Độ dài cộng các biến thể
               </small>
             ) : null}
           </div>
@@ -1067,6 +1104,8 @@ function App({ db }: { db: Store }) {
                     'Buýt nhanh',
                     'Học sinh',
                     'Du lịch',
+                    'Metro',
+                    'Buýt sông',
                   ].map((f) => (
                     <option key={f}>{f}</option>
                   ))}
@@ -1080,9 +1119,9 @@ function App({ db }: { db: Store }) {
               {tab === 'routes'
                 ? 'Mã · Tên tuyến'
                 : tab === 'tickets'
-                  ? 'Vị trí GoAFC'
+                  ? 'Vị trí ghi nhận vé'
                   : tab === 'stops'
-                    ? 'Điểm dừng eBMS'
+                    ? 'Điểm dừng'
                     : labels[tab]}{' '}
               {sortIcon('title')}
             </button>
@@ -1104,7 +1143,9 @@ function App({ db }: { db: Store }) {
                 onMouseLeave={() => r.code && atlas.current?.hover()}
               >
                 {r.code ? (
-                  <b className={'badge ' + (r.sub === 'Không trợ giá' ? 'blue' : '')}>{r.code}</b>
+                  <b className="badge" style={tagStyle(r.code)}>
+                    {r.code}
+                  </b>
                 ) : route ? (
                   <i className="idx">{r.x + 1}</i>
                 ) : r.k === 'ticket' ? (
@@ -1140,76 +1181,31 @@ function App({ db }: { db: Store }) {
                 <ChevronRight />
               </button>
             </div>
-            <button className="fresh" data-menu onClick={() => setPopup('info')}>
-              <Info />
-              <span>{north} · Vé T10–11/2026</span>
-            </button>
+            <small className="fresh">Vé bình quân · T10–11/2026</small>
           </footer>
         </aside>
       </main>
-      {(popup === 'info' || popup === 'wardList') && (
+      {popup === 'wardList' && (
         <div className="shade" onClick={() => setPopup('')}>
           <article data-menu onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <button className="close" aria-label="Đóng" onClick={() => setPopup('')}>
               <X />
             </button>
-            {popup === 'wardList' ? (
-              <>
-                <h2>Địa bàn trong vùng</h2>
-                {scope?.wardIds?.map((id) => (
-                  <button key={id} onClick={() => pick({ kind: 'ward', id })}>
-                    {nameOf(db.w.get(id)!)}
-                  </button>
-                ))}
-              </>
-            ) : (
-              <>
-                <h2>Nguồn và phạm vi dữ liệu</h2>
-                <h3>eBMS · 20/12/2026</h3>
-                <p>
-                  180 mã, 336 biến thể, 5.900 điểm dừng. Đã loại MRT1 và SWB1. Có mã học sinh, du lịch và tăng
-                  cường. Đây là danh mục công bố tại thời điểm lấy dữ liệu.
-                </p>
-                <h3>GoAFC · {period}</h3>
-                <p>
-                  Bình quân {formatDaily(sum(db.t))} lượt vé/ngày tại 4.420 vị trí. Có 136 mã ghi nhận vé dương.
-                  Tổng vé hai chiều trong kỳ được chia cho 61 ngày lịch, kể cả ngày cuối tuần. Số liệu bao gồm{' '}
-                  {formatDaily(1131)} vé/ngày thuộc ID tuyến đã ngừng dùng.
-                </p>
-                <p>
-                  Vé gộp hai chiều theo tọa độ gốc. Mã trạm trong bảng tổng hợp bằng 0, nên lớp vé độc lập với
-                  trạm eBMS. Một vị trí có thể chứa nhiều mã tuyến. Không suy ra điểm xuống hoặc số người duy
-                  nhất.
-                </p>
-                <h3>Địa giới và cách đếm</h3>
-                <p>
-                  113 phường, 54 xã và đặc khu Côn Đảo. Toàn mạng gồm cả 26 trạm eBMS và 22 vị trí vé ngoài ranh.
-                  Chọn địa bàn hoặc vẽ vùng để lọc theo tọa độ. Tuyến đi qua có chiều dài trong vùng lớn hơn 0. Mã
-                  có trạm cần ít nhất một điểm dừng trong vùng. Số trạm theo tuyến đếm ID riêng, danh sách từng
-                  lượt giữ thứ tự dừng.
-                </p>
-                <h3>Trục đường · 19/12/2026</h3>
-                <p>
-                  30 trục đã phân tích. Số tuyến gộp theo báo cáo trục, bảng chi tiết giữ mã eBMS. Chỉ tính các
-                  đoạn chạy dọc trục đã ghép. Vị trí vé lấy theo kết quả gán của bộ trục, tách 17 vị trí còn rà
-                  soát. Danh sách trạm eBMS tham khảo trong phạm vi 25 m từ trục và có ít nhất một tuyến chạy dọc
-                  trục. Cần kiểm tra trạm gần giao lộ.
-                </p>
-                <p>
-                  Nền đường và mặt nước © OpenStreetMap contributors (ODbL). MapLibre GL JS · Terra Draw. Ứng dụng
-                  dùng dữ liệu đã tổng hợp, không đồng bộ trực tiếp với nguồn.
-                </p>
-              </>
-            )}
+            <>
+              <h2>Địa bàn trong vùng</h2>
+              {scope?.wardIds?.map((id) => (
+                <button key={id} onClick={() => pick({ kind: 'ward', id })}>
+                  {nameOf(db.w.get(id)!)}
+                </button>
+              ))}
+            </>
           </article>
         </div>
       )}
     </div>
   )
 }
-fetch('/data/network.json')
+fetch('/data/network.json?v=2')
   .then((r) => r.json())
   .then((data) => root.render(<App db={new Store(data)} />))
-  .catch(() =>
-    root.render(<div className="fatal">Không đọc được dữ liệu. Mở ứng dụng bằng Mo_WebGIS_XeBuyt.cmd.</div>),
-  )
+  .catch(() => root.render(<div className="fatal">Không đọc được dữ liệu. Vui lòng tải lại trang.</div>))

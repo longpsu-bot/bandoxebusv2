@@ -33,8 +33,28 @@ def test():
             p.wait_for_load_state('networkidle',timeout=60000)
             state('initial')
             assert '393.492,7' in loc('.stats').inner_text()
+            assert loc('.stats b').all_text_contents()[:2]==['181','5.918']
+            assert not any(x in loc('body').inner_text() for x in ('eBMS','GoAFC','Nguồn dữ liệu'))
             photo('desktop')
             if 'quick' not in sys.argv:
+                assert len(set(loc('.badge').evaluate_all('(tags)=>tags.map(t=>t.style.color)')))==40
+                click('.sourceBtn')
+                assert len(set(loc('.badge').evaluate_all('(tags)=>tags.map(t=>t.style.color)')))==1
+                click('.sourceBtn')
+                loc('.row.route').first.hover()
+                photo('highlight')
+                search('8TC');expect(loc('h1')).to_have_text('Tuyến 08')
+                assert loc('.dirs button').count()==3
+                assert loc('.stats b').nth(1).inner_text()=='80'
+                photo('08tc')
+                click('.dirs button:first-child')
+                assert loc('.stats b').nth(1).inner_text()=='79'
+                click('.dirs button:nth-child(2)')
+                assert loc('.stats b').nth(1).inner_text()=='67'
+                for name in ('MRT1','SWB1'):
+                    search(name)
+                    expect(loc('h1')).to_have_text('Tuyến '+name)
+                    state(name)
                 search('61-3');expect(loc('h1')).to_have_text('Tuyến 61-3')
                 state('Route');assert '85' in loc('.stats').inner_text()
                 click('.dirs button:nth-child(2)');assert '81' in loc('.stats').inner_text()
@@ -49,7 +69,7 @@ def test():
                 click('.detail .close')
                 search('tan son nhat');state('ward')
                 assert 'Tân Sơn Nhất' in loc('h1').inner_text()
-                assert [r.inner_text() for r in loc('.stats b').all()][:3]==['22','19','23']
+                assert [r.inner_text() for r in loc('.stats b').all()][:3]==['21','18','23']
                 photo('ward')
                 loc('.select select').select_option('Chỉ đi qua')
                 assert loc('.row').count()==3
@@ -105,6 +125,7 @@ def test():
                             with zipfile.ZipFile(dl.path()) as z:
                                 assert z.testzip() is None
                                 assert 'Lượt vé/ngày' in z.read('xl/sharedStrings.xml').decode()
+                                assert not any(key in z.read('xl/sharedStrings.xml').decode() for key in ['eBMS','GoAFC'])
                                 print('xlsx',len([n for n in z.namelist() if n.startswith('xl/worksheets/sheet')]),flush=True)
                         else:
                             import json

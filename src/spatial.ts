@@ -8,7 +8,16 @@ export function calculate(geometry: Geometry, data: Dataset): Promise<Scope> {
     worker = new Worker(new URL('./spatial-worker.ts', import.meta.url), { type: 'module' })
     worker.postMessage({
       data: {
-        lines: data.routes.flatMap((r) => r.variants.map((v) => [r.code, v.coords])),
+        lines: data.routes.flatMap((r) =>
+          r.variants.flatMap((v) =>
+            v.sections
+              ? v.sections.map((section) => [
+                  r.code,
+                  section.map((pt) => (typeof pt === 'number' ? v.coords[pt] : pt)),
+                ])
+              : [[r.code, v.coords]],
+          ),
+        ),
         stops: data.stops.map((s) => [s.id, s.xy]),
         tickets: data.tickets.map((t) => [t.id, t.xy]),
         wards: data.wards.map((w) => [w.id, w.geometry]),
