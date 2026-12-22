@@ -3,7 +3,7 @@ import type { Stop, StopKind } from './model'
 import { stopKind, stopLabels } from './model'
 
 // One 32-unit drawing per facility for the map sprite, legend and list.
-const tile = (fill: string, body: string, shape = 'round') => {
+export const tile = (fill: string, body: string, shape = 'round') => {
   const base =
     shape === 'round'
       ? '<circle cx="16" cy="16" r="14.5"/>'

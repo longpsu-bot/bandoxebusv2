@@ -14,6 +14,18 @@ Bấm vào đoạn đường có nhiều tuyến để xem danh sách bên phả
 
 Trong trình đơn **Gộp tuyến** ở góc trên bên phải, chọn **Tách song song** khi cần so sánh các tuyến bằng màu riêng, hoặc **Một màu** để xem toàn mạng cùng màu. Khi xem một tuyến buýt, có thể bật **Hiện các tuyến khác** hoặc tắt **Bám tim đường** trong **Lớp bản đồ** để đối chiếu. Cự ly, phân tích vùng, đường đi bộ và các tệp xuất giữ nguyên hình học gốc.
 
+## Tìm đường và đánh giá khu vực
+
+Gõ tên có hoặc không dấu. Các thẻ Tất cả, Đường, Trạm, Tuyến, Địa bàn, Vé, Trường học, Chung cư và Khu dân cư lọc trước khi giới hạn số gợi ý. Ví dụ, tìm **Hoàng Diệu** rồi chọn **Đường** để phân biệt các đường trùng tên. Tên phường, xã trong danh mục đường bổ sung là địa bàn đại diện ở gần giữa đoạn. Đường có thể đi qua nhiều địa bàn.
+
+Tab **Trục đường** vẫn liệt kê 30 trục đã tổng hợp. Nhập từ hai ký tự để tra thêm danh mục 38.608 đường hoặc cụm đoạn cùng tên. Các đoạn cách nhau tối đa 45 m có thể được ghép. Kết quả ước tính cho danh mục bổ sung dựa trên các đoạn lộ trình xe buýt dài tối đa 15 m, đối chiếu hướng và khoảng cách đến tim đường trong 20 m. Chỉ xét hướng lệch dưới khoảng 23 độ, kể cả chiều ngược lại. Mỗi đoạn được gán cho tối đa một đường. Ngưỡng chiều dài cộng theo tuyến là 55% chiều dài đường, tối thiểu 18 m và tối đa 45 m. Vị trí vé được xét trong 25 m, trạm còn phải có tuyến chạy dọc đường. Kiểm tra thêm khi đường song hành, trùng tên, khác cao độ hoặc thiếu hình học. Các tuyến đã tổng hợp cho 30 trục chính được giữ nguyên.
+
+Bật từng lớp ở **Lớp bản đồ** hoặc bấm vào chỉ tiêu trong **Tiềm năng khu vực**. Các lớp bổ sung mặc định tắt. Khi vẽ hay sửa vùng, trình duyệt tự tính cả bốn chỉ tiêu, kể cả khi không bật lớp. Có thể sao chép nhận xét hoặc xuất Excel và GeoJSON. Thống kê riêng xe buýt loại trừ metro và buýt sông. Vùng chưa có tuyến đi qua vẫn có thể tiếp cận trạm ở ngoài ranh. Chỉ tiêu dân cư và điểm đến dùng để sàng lọc nơi cần khảo sát thêm, chưa đủ để dự báo sản lượng.
+
+- Danh mục POI hiện có gồm 1.901 điểm chung cư hiện hữu và 6.624 điểm giáo dục, bao gồm các cơ sở mầm non. Mỗi điểm trong ranh được tính một lần theo mã. Số điểm không đại diện cho số căn hộ, học sinh hoặc người đi xe.
+- Đất ở lấy từ 904 vùng residential của OpenStreetMap trong ranh thành phố. Cắt theo ranh vẽ, hợp nhất phần chồng lấn rồi tính diện tích theo UTM 48N. Giá trị 0 ha có thể do thiếu dữ liệu đất ở.
+- Dân số ước tính năm 2026 lấy từ lưới WorldPop khoảng 100 m trong kho dữ liệu dự án. Phân bổ theo tỷ lệ diện tích giao từng ô, giả định dân cư phân bố đều trong ô. Chỉ tính phần có giá trị, không ngoại suy cho ô thiếu. Phần trăm bao phủ tính trên toàn bộ vùng đã vẽ. Lưới dùng tâm ô để lấy ranh thành phố, lưu theo bước 0,02 người. Ô ngoài ranh, ô thiếu giá trị và ô bằng 0 được phân biệt. Lớp màu biểu diễn mật độ ở các mốc 2.000, 8.000, 20.000 và 40.000 người/km². Độ phủ dữ liệu có thể khác nhau giữa các địa bàn.
+
 ## Metro và Buýt
 
 Mở [Metro và Buýt](https://bandoxebusv2.pages.dev/#metro) và chọn một trong 14 ga Metro số 1 trên bản đồ hoặc trong bảng. Chọn 300 m, 500 m, 800 m hoặc 1 km. Chọn trạm để xem lối ra, đường đi bộ và các tuyến dừng tại trạm. Trong danh sách tuyến, chọn khoảng cách để xem đường đến trạm gần nhất.
@@ -42,6 +54,8 @@ npm run preview
 ```
 
 Cloudflare phục vụ thư mục `dist` sau khi chạy `npm run build`. Các lớp bản đồ nằm trong `public/data`. Dữ liệu lưu theo kỳ và chưa tự động cập nhật.
+
+Chạy `python scripts/build_context.py` trong môi trường GIS của dự án để tạo danh mục đường, điểm đến, đất ở và dân số từ các tệp cục bộ. Dùng đối số `roads` khi chỉ thay mạng tuyến hoặc đường. Dữ liệu đóng gói sẵn trong `public/data/context`, không cần môi trường GIS trên Cloudflare. Kiểm tra bằng `node scripts/check_context.mjs` và `python checks/check.py` với biến TEST_URL trỏ tới bản chạy thử.
 
 Khi thay `network.json`, `roads.json` hoặc `local.json` trong `public/data`, chạy `python scripts/build_strands.py` với NumPy và Shapely 2 để tạo lại `public/data/strands.json` trước khi build. Bản đồ đối chiếu hướng và khoảng cách với tim đường trong phạm vi 18 m trên đường chính, 8 m trên đường nhỏ. Điểm thiếu đường phù hợp được giữ theo vệt tuyến. Các đỉnh gần nhau trong phạm vi 4 m được ghép để dựng trục chung. Tuyến rẽ được ưu tiên xếp về phía rẽ. Việc căn đường phục vụ hiển thị, có thể nhầm đường song hành hoặc đường ở cao độ khác tại nút giao. Metro và buýt sông được xử lý riêng.
 

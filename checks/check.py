@@ -18,6 +18,8 @@ def test():
             p.on('console',lambda m:issue(m.text) if m.type=='error' else None)
             base=os.environ.get('TEST_URL','http://127.0.0.1:8746/').rstrip('/')+'/'
             p.on('request',lambda r:issue(r.url) if r.url.startswith('http') and (not r.url.startswith(base) or r.method!='GET') else None)
+            context_requests=[]
+            p.on('request',lambda r:context_requests.append(r.url.split('/')[-1]) if '/data/context/' in r.url else None)
             p.goto(base,wait_until='domcontentloaded',timeout=60000)
             loc=p.locator
             def click(q):loc(q).first.click()
@@ -32,6 +34,7 @@ def test():
             loc('.row').first.wait_for(timeout=60000);loc('.loading').wait_for(state='hidden',timeout=60000)
             p.wait_for_load_state('networkidle',timeout=60000)
             state('initial')
+            assert not context_requests
             assert '393.492,7' in loc('.stats').inner_text()
             assert loc('.stats b').all_text_contents()[:2]==['181','5.918']
             assert not any(x in loc('body').inner_text() for x in ('eBMS','GoAFC','Nguồn dữ liệu'))
@@ -229,6 +232,9 @@ def test():
                 state('drawing '+str(i))
                 if i==1:
                     photo('region')
+                    expect(loc('.potential')).to_be_visible()
+                    initial_metrics=loc('.metrics b').all_text_contents()
+                    assert len(initial_metrics)==4 and '—' not in initial_metrics
                     before=loc('.areaMeta').inner_text()
                     click('.drawTip button')
                     photo('edit')
@@ -240,6 +246,7 @@ def test():
                     state('edit')
                     print('change',before,loc('.areaMeta').inner_text())
                     assert before!=loc('.areaMeta').inner_text()
+                    assert initial_metrics!=loc('.metrics b').all_text_contents()
                     for j in (0,1):
                         click('.export>button')
                         with p.expect_download(timeout=15000) as info: loc('.export .drop button').nth(j).click()
@@ -247,12 +254,16 @@ def test():
                         if j==0:
                             with zipfile.ZipFile(dl.path()) as z:
                                 assert z.testzip() is None
+                                assert 'Tiềm năng' in z.read('xl/workbook.xml').decode()
+                                assert 'Điểm trường' in z.read('xl/sharedStrings.xml').decode()
                                 assert 'Lượt vé/ngày' in z.read('xl/sharedStrings.xml').decode()
                                 assert not any(key in z.read('xl/sharedStrings.xml').decode() for key in ['eBMS','GoAFC'])
                                 print('xlsx',len([n for n in z.namelist() if n.startswith('xl/worksheets/sheet')]),flush=True)
                         else:
                             import json
                             features=json.loads(dl.path().read_bytes())['features']
+                            assert features[0]['properties']['population']>0
+                            assert features[0]['properties']['school']>0
                             assert any('ve_bq_ngay' in f['properties'] for f in features)
                             print('geojson features',len(features),flush=True)
                 click('.drawTip button:last-child')
@@ -268,6 +279,53 @@ def test():
                 p.set_viewport_size({'width':1440,'height':900})
                 search('con dao');state('island');photo('island')
                 assert 'Đặc khu Côn Đảo' in loc('h1').inner_text()
+                inp=loc('.search input')
+                inp.fill('hoang dieu')
+                expect(loc('#result0')).to_contain_text('Xóm Chiếu',timeout=15000)
+                click('[data-tag="stop"]')
+                expect(loc('#result0')).to_have_attribute('data-kind','stop')
+                assert not loc('.results [data-kind=road]').count()
+                click('[data-tag="road"]')
+                inp.fill('Đường Hoàng Diệu')
+                expect(loc('#result0')).to_contain_text('Xóm Chiếu')
+                inp.press('Enter')
+                expect(loc('h1')).to_contain_text('Hoàng Diệu')
+                assert loc('.stats b').first.inner_text()=='17'
+                assert len(set(x for x in context_requests if x.startswith('streets-')))==1
+                click('.layerBtn')
+                for k in ['school','apartment','population','residential']:
+                    click('[data-layer='+k+']')
+                click('.layerBtn')
+                expect(loc('.mapContext button')).to_have_count(4)
+                photo('overlays')
+                click('nav button:nth-child(4)')
+                loc('.filterBar input').fill('hoang dieu')
+                expect(loc('.row.road').first).to_contain_text('Xóm Chiếu')
+                click('.row.road')
+                expect(loc('h1')).to_contain_text('Hoàng Diệu')
+                inp.fill('mầm non họa mi')
+                click('[data-tag=school]')
+                expect(loc('#result0')).to_have_attribute('data-kind','school')
+                click('#result0')
+                expect(loc('.contextTip')).to_be_visible()
+                expect(loc('h1')).to_have_text('Toàn mạng lưới')
+                p.wait_for_timeout(900)
+                click('.areaBtn')
+                loc('.toolbar .tools button').nth(1).click()
+                p.wait_for_timeout(250)
+                for x,y in [(340,357),(650,610)]:
+                    p.mouse.move(x,y,steps=4);p.mouse.click(x,y);p.wait_for_timeout(115)
+                expect(loc('.potential .gap')).to_contain_text('Chưa ghi nhận tuyến buýt')
+                assert int(loc('.metrics b').nth(2).inner_text())>=1
+                p.evaluate('''() => Object.defineProperty(navigator,"clipboard",{value:{writeText:async t=>window.report=t}})''')
+                click('.copyAssessment')
+                msg=p.evaluate('window.report')
+                assert 'điểm trường' in msg and 'ngoài ranh' in msg
+                click('.metrics button:first-child')
+                expect(loc('.metrics button:first-child')).to_have_attribute('aria-pressed','false')
+                click('.layerBtn');click('.resetLayers')
+                expect(loc('.mapContext')).to_have_count(0)
+                print('Street tags, overlays, gap and summary OK',flush=True)
             print('DONE',len(errors),'errors',flush=True)
             assert not errors
         except Exception:

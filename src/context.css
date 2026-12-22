@@ -1,0 +1,212 @@
+.results.drop {
+  min-width: 382px;
+  max-height: min(62vh, 540px);
+  padding-top: 0;
+  scroll-padding-top: 86px;
+  overscroll-behavior: contain;
+}
+.searchTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  position: sticky;
+  top: 0;
+  background: white;
+  padding: 11px 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 5px;
+  z-index: 1;
+}
+.searchTags button {
+  font-size: 12px;
+  line-height: 18px;
+  padding: 4px 10px;
+  width: auto;
+  background: #f2f5f6;
+  color: #3c555e;
+  border-radius: 16px;
+}
+.searchTags button[aria-pressed='true'] {
+  color: white;
+  background: var(--teal);
+}
+.searchStatus {
+  padding: 8px 12px;
+}
+.results [data-kind] {
+  padding: 9px 12px;
+}
+.results [data-kind] small {
+  margin-top: 3px;
+}
+.layerDrop.drop {
+  width: 260px;
+  max-height: calc(100vh - 175px);
+}
+.layerDrop .extraLayers {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.layerDrop .resetLayers {
+  margin-top: 5px;
+  color: var(--teal);
+  justify-content: center;
+}
+.contextTip .maplibregl-popup-content {
+  padding: 14px 26px 14px 16px;
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+  font:
+    13px/1.5 'Be Vietnam Pro',
+    sans-serif;
+}
+.contextTip .maplibregl-popup-close-button {
+  font-size: 20px;
+}
+.contextTip small {
+  margin-top: 4px;
+}
+.legend:has(.mapContext) {
+  row-gap: 9px;
+}
+.mapContext {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 14px;
+  flex-basis: 100%;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.mapContext button {
+  padding: 0;
+  gap: 5px;
+  font-size: 11.5px;
+}
+.mapContext .density {
+  font-size: 10.5px;
+  gap: 4px;
+}
+.density i {
+  display: block;
+  width: 74px;
+  height: 9px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    #ffe887 20%,
+    #fcb648 20% 40%,
+    #ef7530 40% 60%,
+    #be352c 60% 80%,
+    #801738 80%
+  );
+}
+.potentialBlock {
+  margin-top: 14px;
+}
+.potential {
+  font-size: 12px;
+}
+.potential summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  list-style: none;
+}
+.potential:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.potential p {
+  font-weight: 500;
+  margin: 5px 0 8px;
+}
+.potential .served {
+  color: var(--teal);
+}
+.potential .gap {
+  color: #a14612;
+}
+.potential small {
+  margin-top: 7px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.metrics button {
+  display: grid;
+  grid-template-columns: 17px 1fr auto;
+  align-items: center;
+  column-gap: 6px;
+  text-align: left;
+  padding: 9px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  color: #38545e;
+}
+.metrics b {
+  font-size: 13px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.metrics button[aria-pressed='true'],
+.metrics button:hover {
+  border-color: #6caea5;
+  background: #f4fbfa;
+}
+.potentialBlock {
+  position: relative;
+  container-type: inline-size;
+}
+.potential summary {
+  justify-content: flex-start;
+  gap: 5px;
+  width: fit-content;
+}
+.copyAssessment {
+  position: absolute;
+  right: 0;
+  top: 1px;
+  gap: 4px;
+  color: var(--teal);
+  font-size: 11px;
+}
+.copyAssessment:hover {
+  text-decoration: underline;
+}
+.potentialBlock textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 12px;
+  min-height: 54px;
+}
+@container (max-width:435px) {
+  .metrics button {
+    grid-template-columns: 17px 1fr;
+    padding: 6px 9px;
+  }
+  .metrics button b {
+    grid-column: 2;
+  }
+}
+@media (max-height: 755px) {
+  .potentialBlock {
+    margin-top: 9px;
+  }
+  .potential p {
+    margin: 4px 0;
+  }
+  .metrics button {
+    padding: 5px;
+  }
+  .potential small {
+    margin-top: 4px;
+  }
+}

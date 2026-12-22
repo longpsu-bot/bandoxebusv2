@@ -1,3 +1,6 @@
+import { type Overlay, type Tag, overlayKeys, overlayNames, tags, isStreet, loadStreet } from './context'
+import { Potential, ContextLegend, overlayIcons, useCatalog, together } from './context-ui'
+import { hues } from './context-map'
 import { createRoot } from 'react-dom/client'
 import { useState, useMemo, useEffect, useRef, Fragment } from 'react'
 import {
@@ -88,6 +91,7 @@ import '@fontsource/be-vietnam-pro/500.css'
 import '@fontsource/be-vietnam-pro/600.css'
 import '@fontsource/be-vietnam-pro/700.css'
 import './style.css'
+import './context.css'
 import { MetroPanel, exportMetro } from './metro'
 
 const root = createRoot(document.getElementById('root')!)
@@ -137,7 +141,14 @@ const labels: Record<string, string> = {
   wards: 'Địa bàn',
   roads: 'Trục đường',
 }
-const symbols = { route: BusFront, stop: MapPin, ticket: TicketIcon, ward: MapPinned, road: Waypoints }
+const symbols = {
+  ...overlayIcons,
+  route: BusFront,
+  stop: MapPin,
+  ticket: TicketIcon,
+  ward: MapPinned,
+  road: Waypoints,
+}
 const iconSize = 17
 
 const period = '01/10 – 30/11/2026'
@@ -204,9 +215,27 @@ function App({ db }: { db: Store }) {
     : layers.hubs && !layers.volume && !sel.filter
       ? types.filter((t) => t.kind === 'metro' || t.kind === 'terminal')
       : []
+  const [active, setActive] = useState<Overlay[]>([])
+  const [tag, setTag] = useState<Tag>('all')
+  const place = useRef<Item | undefined>(undefined)
+  const [submitted, submit] = useState('')
+  const { indexes, errors, waiting } = useCatalog(db, popup === 'search', tag, q, tab === 'roads')
+  const toggleOverlay = (key: Overlay) => {
+    if (mode === 'area' && tab === 'routes' && !active.length)
+      setLayers((prev) => ({ ...prev, volume: false }))
+    setActive((old) => (old.includes(key) ? old.filter((k) => k !== key) : [...old, key]))
+  }
+  useEffect(() => {
+    if (ready)
+      atlas.current?.context.set(active, (k) => {
+        setActive((prev) => prev.filter((x) => x !== k))
+        notify('Chưa tải được lớp ' + overlayNames[k].toLowerCase() + '. Hãy thử lại.')
+      })
+  }, [active, ready])
   const results = useMemo(() => {
-    const found = db.search(q)
-    if (!view.metro || !norm(q)) return found
+    if (!norm(q)) return []
+    const found = together(db, q, tag, indexes)
+    if (!view.metro || (tag !== 'all' && tag !== 'stop')) return found
     const stations = view.metro.stations
       .map((a) => a.station)
       .filter((s) => norm(s.name).includes(norm(q)) || norm(s.ref) === norm(q))
@@ -220,7 +249,7 @@ function App({ db }: { db: Store }) {
       })),
       ...found.filter((v) => v.kind !== 'stop' || !stations.some((s) => v.id === s.id)),
     ].slice(0, 15)
-  }, [q, db, view.metro])
+  }, [q, db, view.metro, tag, indexes])
   useEffect(() => {
     const target = mode === 'metro' ? '#metro' : ''
     if (location.hash !== target)
@@ -239,6 +268,7 @@ function App({ db }: { db: Store }) {
   const clearDetail = () => {
     choose(undefined)
     junctionSet(undefined)
+    atlas.current?.context.close()
     atlas.current?.pin()
   }
   function cancel() {
@@ -252,6 +282,7 @@ function App({ db }: { db: Store }) {
     cancel()
     clearDetail()
     setPopup('')
+    setTag('all')
     search('')
     find('')
     sortBy('')
@@ -268,7 +299,11 @@ function App({ db }: { db: Store }) {
             : [...old.slice(-5), sel],
     )
     set(next)
-    setLayers((old) => ({ ...layersFor(next), centerline: old.centerline }))
+    setLayers((old) => ({
+      ...layersFor(next),
+      ...(next.mode === 'area' && active.length ? { volume: false } : {}),
+      centerline: old.centerline,
+    }))
   }
   function home(m: Mode) {
     go(defaults(m), 'reset')
@@ -279,6 +314,7 @@ function App({ db }: { db: Store }) {
     clearDetail()
     collapse(false)
     setPopup('')
+    setTag('all')
     search('')
     if (values.walkingTo || values.station || values.tab === 'stops') setMobile(false)
     set({ ...sel, ...values })
@@ -301,14 +337,29 @@ function App({ db }: { db: Store }) {
     setLayers({
       ...layers,
       stops: t === 'stops' || !!route,
-      volume: t === 'tickets' || (!route && !!scope && t === 'routes'),
+      volume: t === 'tickets' || (!route && !!scope && t === 'routes' && !(mode === 'area' && active.length)),
     })
     setPage(0)
     find('')
     sortBy('')
     clearDetail()
   }
-  function pick(v: Pick, fly = true) {
+  async function pick(v: Pick, fly = true) {
+    if (v.kind === 'road' && isStreet(v.id)) {
+      const id = ++seq.current
+      setPopup('')
+      setBusy('Đang mở đường…')
+      try {
+        const w = await loadStreet(v.id, db)
+        if (id === seq.current) go({ ...defaults('roads'), scope: w, tab: 'routes' })
+      } catch {
+        if (id === seq.current) {
+          setBusy('')
+          notify('Chưa tải được đoạn đường. Hãy thử lại.')
+        }
+      }
+      return
+    }
     if (
       v.kind === 'station' ||
       (mode === 'metro' && !route && v.kind === 'stop' && db.s.get(v.id)?.routes.includes('MRT1'))
@@ -341,6 +392,7 @@ function App({ db }: { db: Store }) {
       go({ ...defaults(m), scope: w, tab: 'routes' })
     } else {
       setPopup('')
+      setTag('all')
       search('')
       junctionSet(undefined)
       choose(v)
@@ -371,6 +423,9 @@ function App({ db }: { db: Store }) {
       const { calculate } = await import('./spatial')
       const s: Scope = await calculate(g, db.data)
       if (id !== seq.current) return
+      const bus = (code: string) => code !== 'MRT1' && code !== 'SWB1'
+      s.busRoutes = Object.keys(s.km).filter(bus).length
+      s.busStops = s.stopIds!.filter((i) => db.s.get(i)?.routes.some(bus)).length
       s.geometry = g
       s.name = 'Vùng đã chọn'
       s.id = 'drawn'
@@ -407,7 +462,16 @@ function App({ db }: { db: Store }) {
       junctionSet(s)
     }
     a.onShape = area
-    if (ready) a.update(sel, view, layers, palette)
+  }, [sel, view, layers, ready, tool, back, palette, active])
+  useEffect(() => {
+    const a = atlas.current
+    if (a && ready) {
+      a.update(sel, view, layers, palette)
+      if (place.current) {
+        a.context.locate(place.current)
+        place.current = undefined
+      }
+    }
   }, [sel, view, layers, ready, tool, back, palette])
   useEffect(() => {
     if (ready) atlas.current?.markSection(junction)
@@ -456,7 +520,8 @@ function App({ db }: { db: Store }) {
   const tk: Ticket | undefined = chosen?.kind === 'ticket' ? db.t[chosen.id] : undefined
   const trip = route?.variants[dir]
   const isRoad = mode === 'roads' && !route
-  const title = displayTitle(sel)
+  const roadSearch = tab === 'roads' && !!norm(filter)
+  const title = roadSearch ? 'Tìm đường' : displayTitle(sel)
   const sets: Record<string, any[]> = {
     routes: view.visible,
     stops: view.stops,
@@ -580,6 +645,21 @@ function App({ db }: { db: Store }) {
       }
     })
     if (filter) a = a.filter((r) => norm([r.code, r.title, r.sub, r.extra].join(' ')).includes(norm(filter)))
+    if (tab === 'roads' && norm(filter).length >= 2 && indexes.road) {
+      const matches = indexes.road(filter, Infinity)
+      a.push(
+        ...matches.map(({ item }, i) => ({
+          id: item.id,
+          k: 'road',
+          code: '',
+          title: item.title,
+          sub: item.subtitle,
+          value: item.count!,
+          extra: '',
+          x: i,
+        })),
+      )
+    }
     const s = sort || (tab === 'tickets' ? '-value' : '')
     if (s)
       a.sort(
@@ -588,7 +668,14 @@ function App({ db }: { db: Store }) {
           (s[0] === '-' ? -1 : 1),
       )
     return a
-  }, [sel, view, filter, sort])
+  }, [sel, view, filter, sort, indexes.road])
+  const shownStats = roadSearch
+    ? [
+        [num(table.length), 'Kết quả'],
+        [num(table.filter((r) => r.value > 0).length), 'Có tuyến'],
+        [num(table.filter((r) => !r.value).length), 'Chưa có tuyến'],
+      ]
+    : stats
   const pageCount = Math.ceil(table.length / step)
   const sortOn = (k: string) => {
     sortBy(sort === k ? '-' + k : sort === '-' + k ? k : k === 'value' ? '-value' : k)
@@ -602,8 +689,26 @@ function App({ db }: { db: Store }) {
   const maxTotal = Math.max(1, ...view.tickets.map((t) => t.total))
   const selectResult = (item: Item) => {
     query.current?.blur()
+    if (item.kind === 'school' || item.kind === 'residential' || item.kind === 'apartment') {
+      const key = item.kind
+      place.current = item
+      go(defaults('network'), 'reset')
+      setActive((prev) => (prev.includes(key) ? prev : [...prev, key]))
+      return
+    }
     pick(item)
   }
+  useEffect(() => {
+    if (!submitted) return
+    if (submitted !== q || popup !== 'search') {
+      submit('')
+      return
+    }
+    if (!waiting) {
+      submit('')
+      if (results[0]) selectResult(results[0])
+    }
+  }, [q, popup, waiting, submitted, results])
   function resizeStart(e: React.PointerEvent) {
     const el = e.currentTarget
     el.setPointerCapture(e.pointerId)
@@ -697,18 +802,22 @@ function App({ db }: { db: Store }) {
               <input
                 aria-label="Tìm tuyến, trạm, địa bàn, trục đường"
                 placeholder={
-                  view.metro ? 'Tìm ga metro, tuyến buýt, trạm…' : 'Tìm tuyến, trạm, phường xã, trục đường…'
+                  view.metro ? 'Tìm ga metro, tuyến buýt, trạm…' : 'Tìm đường, tuyến, trạm, trường học…'
                 }
                 ref={query}
                 value={q}
                 onFocus={() => setPopup('search')}
                 onChange={(e) => {
                   search(e.target.value)
+                  document.querySelector('.results')?.scrollTo(0, 0)
                   setPopup('search')
                   setFocus(0)
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && results[focus]) selectResult(results[focus])
+                  if (e.key === 'Enter') {
+                    if (waiting && !view.metro && focus === 0 && results[0]?.kind !== 'route') submit(q)
+                    else if (results[focus]) selectResult(results[focus])
+                  }
                   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                     e.preventDefault()
                     const n = Math.max(
@@ -724,6 +833,7 @@ function App({ db }: { db: Store }) {
                 <button
                   aria-label="Xóa tìm kiếm"
                   onClick={() => {
+                    setTag('all')
                     search('')
                     query.current?.focus()
                   }}
@@ -735,10 +845,41 @@ function App({ db }: { db: Store }) {
               )}
               {popup === 'search' && (
                 <div className="drop results">
-                  {!q ? (
+                  <div className="searchTags" role="group" aria-label="Loại kết quả">
+                    {(Object.keys(tags) as Tag[]).map((k) => (
+                      <button
+                        key={k}
+                        data-tag={k}
+                        aria-pressed={tag === k}
+                        onClick={() => {
+                          submit('')
+                          setTag(k)
+                          setFocus(0)
+                          query.current?.focus()
+                          document.querySelector('.results')?.scrollTo(0, 0)
+                        }}
+                      >
+                        {tags[k]}
+                      </button>
+                    ))}
+                  </div>
+                  {q && waiting && results.length > 0 && (
+                    <small className="searchStatus" role="status">
+                      Đang tìm thêm kết quả…
+                    </small>
+                  )}
+                  {errors.length > 0 && (
+                    <small className="searchStatus">
+                      Chưa tải được {errors.map((k) => tags[k as Tag]).join(', ')}. Mở lại ô tìm kiếm để thử
+                      lại.
+                    </small>
+                  )}
+                  {!q && tag !== 'all' ? (
+                    <p>Nhập tên hoặc mã để tìm trong nhóm {tags[tag].toLowerCase()}.</p>
+                  ) : !q ? (
                     <>
                       <label>Tra cứu nhanh</label>
-                      {['61-3', 'Bến Thành', 'Thủ Dầu Một', 'Điện Biên Phủ'].map((x) => (
+                      {['Hoàng Diệu', '61-3', 'Bến Thành', 'Điện Biên Phủ'].map((x) => (
                         <button
                           key={x}
                           onClick={() => {
@@ -759,6 +900,7 @@ function App({ db }: { db: Store }) {
                         <button
                           className={i === focus ? 'highlight' : ''}
                           key={i}
+                          data-kind={v.kind}
                           id={'result' + i}
                           onClick={() => selectResult(v)}
                         >
@@ -774,7 +916,7 @@ function App({ db }: { db: Store }) {
                       )
                     })
                   ) : (
-                    <p>Không tìm thấy kết quả.</p>
+                    <p>{waiting ? 'Đang tìm…' : 'Không tìm thấy kết quả.'}</p>
                   )}
                 </div>
               )}
@@ -854,7 +996,31 @@ function App({ db }: { db: Store }) {
                       <i className={layers[k as keyof Visibility] ? 'checked' : ''} />
                     </button>
                   ))}
-                  <button onClick={() => setLayers(layersFor(sel))}>Đặt lại các lớp</button>
+                  <label className="extraLayers">Dân cư và trường học</label>
+                  {overlayKeys.map((key) => {
+                    const Icon = overlayIcons[key]
+                    return (
+                      <button
+                        key={key}
+                        data-layer={key}
+                        aria-pressed={active.includes(key)}
+                        onClick={() => toggleOverlay(key)}
+                      >
+                        <Icon size={17} style={{ color: hues[key] }} />
+                        {overlayNames[key]}
+                        <i className={active.includes(key) ? 'checked' : ''} />
+                      </button>
+                    )
+                  })}
+                  <button
+                    className="resetLayers"
+                    onClick={() => {
+                      setLayers(layersFor(sel))
+                      setActive([])
+                    }}
+                  >
+                    Đặt lại các lớp
+                  </button>
                 </div>
               )}
             </div>
@@ -934,6 +1100,7 @@ function App({ db }: { db: Store }) {
             </div>
           </div>
           <div className="legend floating">
+            {active.length > 0 && <ContextLegend active={active} toggle={toggleOverlay} />}
             {view.metro ? (
               <>
                 <span>
@@ -1248,7 +1415,7 @@ function App({ db }: { db: Store }) {
                     <small className="direction">{trip?.name.replace(/^Lượt (đi|về)\s*:\s*/i, '')}</small>
                   </>
                 ) : null}
-                {scope?.area && (
+                {!route && scope?.area && (
                   <div className="areaMeta">
                     {num(scope.area, 3)} km² · {scope.wardIds?.length} địa bàn{' '}
                     <button onClick={() => trigger('wardList')} data-menu>
@@ -1274,13 +1441,16 @@ function App({ db }: { db: Store }) {
                   </select>
                 )}
                 <div className="stats">
-                  {stats.map(([v, k]) => (
+                  {shownStats.map(([v, k]) => (
                     <div key={k} title={k === 'Lượt vé/ngày' ? 'Bình quân 61 ngày · ' + period : String(v)}>
                       <b>{v}</b>
                       <span>{k}</span>
                     </div>
                   ))}
                 </div>
+                {!route && scope?.indicators && (
+                  <Potential notify={notify} scope={scope} active={active} toggle={toggleOverlay} />
+                )}
                 {route ? (
                   <details className="routeInfo">
                     <summary>
@@ -1296,12 +1466,14 @@ function App({ db }: { db: Store }) {
                   </details>
                 ) : isRoad && scope ? (
                   <small className="notice">
-                    {tab === 'stops'
-                      ? 'Trạm tham khảo cách trục tối đa 25 m, có tuyến chạy dọc trục.'
-                      : 'Bảng có ' + view.routes.length + ' tuyến. Độ dài cộng các lượt trên trục.'}
+                    {isStreet(scope.id)
+                      ? 'Ước tính theo hướng tuyến và tim đường. Trạm và vị trí vé trong phạm vi 25 m.'
+                      : tab === 'stops'
+                        ? 'Trạm tham khảo cách trục tối đa 25 m, có tuyến chạy dọc trục.'
+                        : 'Bảng có ' + view.routes.length + ' tuyến. Độ dài cộng các lượt trên trục.'}
                     {scope.review ? ' Còn ' + scope.review + ' vị trí vé cần rà soát.' : ''}
                   </small>
-                ) : scope ? (
+                ) : scope && !scope.indicators ? (
                   <small className="notice">
                     {view.routes.length - view.served.length} tuyến chỉ đi qua · Độ dài cộng các biến thể
                   </small>
@@ -1326,7 +1498,9 @@ function App({ db }: { db: Store }) {
                         ? 'Lọc mã, tên tuyến…'
                         : tab === 'tickets'
                           ? 'Lọc vị trí vé…'
-                          : 'Lọc danh sách…'
+                          : tab === 'roads'
+                            ? 'Tìm tất cả tên đường…'
+                            : 'Lọc danh sách…'
                     }
                     value={filter}
                     onChange={(e) => {
@@ -1456,7 +1630,17 @@ function App({ db }: { db: Store }) {
                     <ChevronRight />
                   </button>
                 ))}
-                {!cut.length && <div className="empty">Không có kết quả trong phạm vi này.</div>}
+                {!cut.length && (
+                  <div className="empty">
+                    {tab === 'roads' && waiting
+                      ? 'Đang tìm đường…'
+                      : tab === 'roads' && errors.includes('road')
+                        ? 'Chưa tải được danh mục đường.'
+                        : tab === 'roads' && norm(filter).length < 2
+                          ? 'Nhập ít nhất hai ký tự để tìm thêm đường.'
+                          : 'Không có kết quả trong phạm vi này.'}
+                  </div>
+                )}
               </div>
               <footer>
                 <div>

@@ -1,3 +1,4 @@
+import type { Place, Tag, Indicators } from './context'
 import type { Geometry, Feature, FeatureCollection, Position } from 'geojson'
 export type XY = [number, number]
 export type Variant = {
@@ -76,6 +77,9 @@ export type Scope = {
   wardIds?: string[]
   count?: number
   review?: number
+  indicators?: Indicators
+  busRoutes?: number
+  busStops?: number
 }
 export type Walk = {
   stop: number
@@ -97,7 +101,9 @@ export type Dataset = {
 }
 export type Mode = 'network' | 'wards' | 'volume' | 'roads' | 'area' | 'metro'
 export type Item = {
-  kind: 'route' | 'stop' | 'ticket' | 'ward' | 'road'
+  kind: 'route' | 'stop' | 'ticket' | 'ward' | 'road' | Place
+  geometry?: Geometry
+  count?: number
   id: string | number
   title: string
   subtitle: string
@@ -240,13 +246,14 @@ export class Store {
   ward(id?: string) {
     return id && this.w.has(id) ? nameOf(this.w.get(id)!) : 'Ngoài ranh TP.HCM'
   }
-  search(q: string) {
+  search(q: string, tag: Tag = 'all') {
     const query = norm(q)
     const k = /^(tuyen)?0?8(tc)?$/.test(query.replaceAll(' ', '')) ? '08' : query,
       words = k.split(' ')
     if (!k) return []
     return this.searchText
       .flatMap((text, i) => {
+        if (tag !== 'all' && this.items[i].kind !== tag) return []
         if (!words.every((w) => text.includes(w))) return []
         const item = this.items[i],
           a = norm(item.title)
@@ -265,7 +272,6 @@ export class Store {
       })
       .sort((a, b) => a.score - b.score)
       .slice(0, 15)
-      .map((x) => x.item)
   }
   transfers(sel: Selection) {
     const limit = sel.limit ?? 500
@@ -330,6 +336,50 @@ export class Store {
   }
 }
 export type View = ReturnType<Store['view']>
+export function assessment(scope: Scope) {
+  const a = scope.indicators!
+  const part = a.coverage ?? 0
+  const coverage =
+    part < 0.01
+      ? 'dưới 1%'
+      : part > 0.999
+        ? 'gần như toàn bộ'
+        : part > 0.99
+          ? 'trên 99%'
+          : num(part * 100, 1) + '%'
+  const area = scope.area! < 0.001 ? num(scope.area! * 1e6) + ' m²' : num(scope.area!, 3) + ' km²'
+  const sentences = [
+    'Trong phạm vi ' +
+      area +
+      ', ' +
+      (!scope.busRoutes
+        ? 'chưa ghi nhận tuyến buýt đi qua'
+        : 'có ' + num(scope.busRoutes) + ' tuyến buýt đi qua') +
+      (scope.busStops
+        ? ' và ' + num(scope.busStops) + ' trạm buýt.'
+        : scope.busRoutes
+          ? ' nhưng chưa ghi nhận trạm buýt.'
+          : '.'),
+    a.population === null
+      ? 'Chưa có dữ liệu dân số trong vùng.'
+      : 'Dân số năm 2026 ước tính khoảng ' +
+        num(a.population) +
+        ' người trên phần có dữ liệu (' +
+        coverage +
+        ' diện tích).',
+  ]
+  const sites = [
+    a.apartment == null ? '' : num(a.apartment) + ' điểm chung cư hiện hữu',
+    a.school == null ? '' : num(a.school) + ' điểm trường',
+    a.residentialHa == null
+      ? ''
+      : (a.residentialHa > 0 && a.residentialHa < 0.01 ? 'dưới 0,01' : num(a.residentialHa, 2)) + ' ha đất ở',
+  ].filter(Boolean)
+  if (sites.length) sentences.push('Bản đồ ghi nhận ' + sites.join(', ') + '.')
+  if (!scope.busRoutes || !scope.busStops)
+    sentences.push('Cần kiểm tra khả năng đi bộ đến các trạm ngoài ranh trước khi đánh giá mức độ phục vụ.')
+  return sentences.join(' ')
+}
 export function saveFile(b: Blob, name: string) {
   const link = document.createElement('a'),
     url = URL.createObjectURL(b)
@@ -348,7 +398,15 @@ export async function exportView(fmt: string, sel: Selection, view: View) {
   const base = 'Buyt_TPHCM_' + norm(name).replaceAll(' ', '_')
   if (fmt === 'geojson') {
     const features: Feature[] = []
-    if (scope) features.push(ft(scope.geometry, { name }))
+    if (scope)
+      features.push(
+        ft(scope.geometry, {
+          name,
+          ...scope.indicators,
+          busRoutes: scope.busRoutes,
+          busStops: scope.busStops,
+        }),
+      )
     for (const r of visible)
       for (const v of route ? variants : r.variants)
         features.push(
@@ -410,6 +468,28 @@ export async function exportView(fmt: string, sel: Selection, view: View) {
       ['Mã tuyến', 'Tên tuyến', 'Tổng độ dài các biến thể trong phạm vi (km)'],
       visible.map((r) => [r.code, r.name, scope.km[r.code]]),
     ])
+  if (scope?.indicators) {
+    const a = scope.indicators
+    sheets.push([
+      'Tiềm năng',
+      ['Chỉ tiêu trong vùng', 'Giá trị'],
+      [
+        ['Diện tích (km²)', scope.area ?? ''],
+        ['Tuyến xe buýt đi qua', scope.busRoutes ?? ''],
+        ['Điểm dừng có tuyến buýt', scope.busStops ?? ''],
+        ['Dân số ước tính 2026 trên phần có dữ liệu', a.population ?? 'Chưa có dữ liệu'],
+        ['Tỷ lệ diện tích có dữ liệu dân số (%)', a.coverage == null ? '' : a.coverage * 100],
+        ['Điểm trường', a.school ?? 'Chưa có dữ liệu'],
+        ['Điểm chung cư hiện hữu', a.apartment ?? 'Chưa có dữ liệu'],
+        ['Đất ở đã ghi nhận (ha)', a.residentialHa ?? 'Chưa có dữ liệu'],
+        ['Nhận xét', assessment(scope)],
+        [
+          'Lưu ý',
+          'Chỉ tính trong ranh đã vẽ. Chưa xét trạm ngoài vùng và khoảng cách đi bộ. Các chỉ tiêu không dự báo lượng khách.',
+        ],
+      ],
+    ])
+  }
   if (stops.length)
     sheets.push([
       'Điểm dừng',

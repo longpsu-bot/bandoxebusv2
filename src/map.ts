@@ -1,3 +1,4 @@
+import { ContextMap } from './context-map'
 import maplibregl, { Map as GL, GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {
@@ -110,6 +111,7 @@ export class Atlas {
   lastStops?: Scope | string
   lastVolume?: Scope | string
   loadedLayers = false
+  context: ContextMap
   private strands: StrandSource
   private centerline = true
   private shown = new Map<string, boolean>()
@@ -154,6 +156,7 @@ export class Atlas {
     })
     const m = this.map
     this.strands = new StrandSource(m)
+    this.context = new ContextMap(m, store)
     this.strands.onRoute = (code) => {
       if (this.ready && this.session?.route?.code === code && this.centerline) this.drawFocus()
     }
@@ -187,6 +190,10 @@ export class Atlas {
       if (this.tool || this.floating) return
       this.strands.cancelInspect()
       const hit = this.hit(e.point, 5)
+      if (this.context.pick(e.point, !hit.length)) {
+        this.hideTip()
+        return
+      }
       if (!this.session?.route && hit[0]?.kind === 'route') {
         const p = e.point
         const names = new Set(
@@ -224,6 +231,11 @@ export class Atlas {
       this.pointerFrame = requestAnimationFrame(() => {
         this.pointerFrame = 0
         if (!this.ready || this.tool || m.isMoving()) return
+        if (this.context.over(e.point)) {
+          this.hideTip()
+          m.getCanvas().style.cursor = 'pointer'
+          return
+        }
         const a = this.hit(e.point, 3),
           v = a[0]
         if (!v) {
@@ -1192,6 +1204,7 @@ export class Atlas {
     this.resize.disconnect()
     this.draw?.stop()
     cancelAnimationFrame(this.pointerFrame)
+    this.context.destroy()
     this.map.remove()
     this.strands.destroy()
   }

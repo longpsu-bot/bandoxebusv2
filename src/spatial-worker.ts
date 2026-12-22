@@ -1,3 +1,4 @@
+import { indicators } from './context-analysis'
 import { booleanPointInPolygon as inside } from '@turf/boolean-point-in-polygon'
 import { intersect } from '@turf/intersect'
 import { kinks } from '@turf/kinks'
@@ -103,7 +104,8 @@ function analyze(g: Polygon) {
       for (let k = 1; k < cuts.length; k++) {
         const lo = cuts[k - 1],
           hi = cuts[k]
-        if (hi - lo > 1e-10 && inside(xy((lo + hi) / 2), g)) metres += distance(project(xy(lo)), project(xy(hi)))
+        if (hi - lo > 1e-10 && inside(xy((lo + hi) / 2), g))
+          metres += distance(project(xy(lo)), project(xy(hi)))
       }
     }
     if (metres > 0) km[code] = (km[code] || 0) + metres / 1000
@@ -117,7 +119,7 @@ function analyze(g: Polygon) {
     ticketIds: pointIds(data.tickets),
   }
 }
-self.onmessage = (e: MessageEvent) => {
+self.onmessage = async (e: MessageEvent) => {
   if (e.data.data) {
     data = e.data.data
     lineBounds = data.lines.map(([, pts]) => bbox(pts))
@@ -128,7 +130,8 @@ self.onmessage = (e: MessageEvent) => {
   }
   const { id, geometry } = e.data
   try {
-    self.postMessage({ id, result: analyze(geometry) })
+    const result = analyze(geometry)
+    self.postMessage({ id, result: { ...result, indicators: await indicators(geometry, project) } })
   } catch {
     self.postMessage({ id, error: true })
   }
