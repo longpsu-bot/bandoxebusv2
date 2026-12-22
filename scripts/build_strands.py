@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import numpy as np
 import shapely as sh
+from centerlines import align_routes
 
 DATA = Path(__file__).resolve().parents[1]/'public'/'data'
 X, Y = 109300, 110600
@@ -13,6 +14,7 @@ SNAP = 4.0
 
 def main():
     routes = json.loads((DATA/'network.json').read_bytes())['routes']
+    align_routes(DATA, routes)
     original = {}
     nodes = []
     grid = defaultdict(list)
@@ -135,6 +137,47 @@ def main():
             p,q=q,p
         parent[p]=(q,sign*u*v)
         sizes[q]+=sizes[p]+1
+    # On a straight street, move turning services toward the side of
+    # their exit. Keep the same order across consecutive intersections.
+    straight = {}
+    def trunk(k):
+        if k not in straight:
+            return k
+        root = k
+        while root in straight:
+            root = straight[root]
+        while k in straight:
+            next_key=straight[k]
+            straight[k]=root
+            k=next_key
+        return root
+
+    turns = []
+    for idx,ids in paths2:
+        for a,b,c in zip(ids,ids[1:],ids[2:]):
+            first,second=key(a,b),key(b,c)
+            if first==second or max(len(members[first]),len(members[second]))<2:
+                continue
+            ax,ay=nodes[a]; bx,by=nodes[b]; cx,cy=nodes[c]
+            size=math.hypot(bx-ax,by-ay)*math.hypot(cx-bx,cy-by)
+            if not size:
+                continue
+            cosine=((bx-ax)*(cx-bx)+(by-ay)*(cy-by))/size
+            u=find(first)[1]*(1 if a<b else -1)
+            v=find(second)[1]*(1 if b<c else -1)
+            if cosine>.9 and u==v and len(members[first]&members[second])>=2:
+                p,q=trunk(first),trunk(second)
+                if p!=q:
+                    straight[p]=q
+            elif -.55<cosine<.78:
+                # Map coordinates use a downward y axis.
+                side=1 if ((bx-ax)*(cy-by)-(by-ay)*(cx-bx))<0 else -1
+                turns.append((first,idx,side*u))
+                turns.append((second,idx,side*v))
+    priority=Counter()
+    for k,idx,side in turns:
+        priority[trunk(k),idx]+=side
+
     groups = {}
     histogram = Counter()
     edge_group = {}
@@ -143,7 +186,8 @@ def main():
         histogram[size]+=math.dist(nodes[k[0]],nodes[k[1]])
         if size<2:
             continue
-        group=tuple(sorted(codes))
+        section=trunk(k)
+        group=tuple(sorted(codes,key=lambda idx:(priority[section,idx],idx)))
         gid=groups.setdefault(group,len(groups)+1)
         edge_group[k]=gid*find(k)[1]
     packed=[]

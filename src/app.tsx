@@ -124,6 +124,7 @@ const layersFor = (s: Selection): Visibility => ({
   roads: true,
   network: true,
   parallel: true,
+  centerline: true,
   stops: !!s.route || s.tab === 'stops',
   hubs: s.mode === 'network' && !s.route,
   volume:
@@ -268,7 +269,7 @@ function App({ db }: { db: Store }) {
             : [...old.slice(-5), sel],
     )
     set(next)
-    setLayers((old) => ({ ...layersFor(next), parallel: old.parallel }))
+    setLayers((old) => ({ ...layersFor(next), parallel: old.parallel, centerline: old.centerline }))
   }
   function home(m: Mode) {
     go(defaults(m), 'reset')
@@ -832,7 +833,11 @@ function App({ db }: { db: Store }) {
                     wards: 'Ranh phường, xã',
                     roads: 'Đường giao thông',
                     labels: 'Tên địa danh',
-                    ...(!route ? { parallel: 'Tách tuyến song song' } : {}),
+                    ...(!route
+                      ? { parallel: 'Tách tuyến song song' }
+                      : !['MRT1', 'SWB1'].includes(route.code)
+                        ? { centerline: 'Bám tim đường' }
+                        : {}),
                   }).map(([k, v]) => (
                     <button
                       key={k}

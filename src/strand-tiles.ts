@@ -118,7 +118,7 @@ function strand(
   const styles: string[] = []
   // A corridor with less than about two pixels per route reads as a
   // braid. Keep it together in automatic view until enough space opens.
-  const minimumGap = automatic && z < 18 ? 1.88 : 0
+  const minimumGap = automatic && z < 18 ? Math.max(1.88, pitch[z] * 0.61) : 0
   const shifts = new Float64Array(count)
   const sumX = new Float64Array(count),
     sumY = new Float64Array(count)
@@ -153,7 +153,7 @@ function strand(
     let previous = 0
     for (let i = 1; i < count; i++) {
       if (styles[i] !== 'bundle') continue
-      if (previous && distance[i - 1] - distance[previous] < Math.min(26, span[z] + 5)) {
+      if (previous && distance[i - 1] - distance[previous] < Math.min(115, (125 * world) / 39_300_000)) {
         styles.fill('bundle', previous + 1, i)
         shifts.fill(0, previous + 1, i)
       }
@@ -271,6 +271,21 @@ export class StrandTiles {
       }
       return [left, top, right, bottom]
     })
+  }
+  // Paths are packed in the same order as the route variants. These
+  // coordinates are for drawing only, never for calculating distance.
+  centerlines(code: string): XY[][] {
+    const index = this.graph.routes.findIndex(([key]) => key === code)
+    return this.graph.paths
+      .filter(([i]) => i === index)
+      .map(([, seq]) => {
+        const coords: XY[] = []
+        for (let j = 0; j < seq.length; j += 2) {
+          const [x, y] = this.graph.nodes[seq[j]]
+          coords.push([x / 1e6, y / 1e6])
+        }
+        return coords
+      })
   }
   tile(z: number, x: number, y: number, config: string) {
     if (this.config !== config) {

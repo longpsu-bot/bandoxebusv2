@@ -1,5 +1,7 @@
 import maplibregl from 'maplibre-gl'
 
+import type { XY } from './model'
+
 type Pending = {
   tile: { id: number; z: number; x: number; y: number; config: string }
   resolve: (value: { data: ArrayBuffer }) => void
@@ -13,8 +15,24 @@ export class StrandSource {
   private pending = new Map<number, Pending>()
   private config = 'a'
   private refreshQueued = false
+  private routePaths = new Map<string, XY[][]>()
+  onRoute: (code: string) => void = () => {}
+  centerlines(code: string) {
+    if (!this.routePaths.has(code)) {
+      this.routePaths.set(code, [])
+      this.worker.postMessage({ route: code })
+    }
+    return this.routePaths.get(code)!
+  }
   constructor(private map: maplibregl.Map) {
     this.worker.onmessage = ({ data }) => {
+      if (data.route) {
+        if (!data.error) {
+          this.routePaths.set(data.route, data.paths)
+          this.onRoute(data.route)
+        }
+        return
+      }
       const p = this.pending.get(data.id)
       if (!p) return
       if (p.tile.config !== this.config) {

@@ -138,6 +138,15 @@ def test():
                 search('8TC');expect(loc('h1')).to_have_text('Tuyến 08')
                 assert loc('.dirs button').count()==3
                 assert loc('.stats b').nth(1).inner_text()=='80'
+                stats=loc('.stats').inner_text()
+                click('.layerBtn')
+                align=loc('.layerDrop button:has-text("Bám tim đường")')
+                expect(align.locator('i.checked')).to_have_count(1)
+                align.click()
+                expect(align.locator('i.checked')).to_have_count(0)
+                assert loc('.stats').inner_text()==stats
+                align.click()
+                click('.layerBtn')
                 photo('08tc')
                 click('.dirs button:first-child')
                 assert loc('.stats b').nth(1).inner_text()=='79'

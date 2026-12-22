@@ -10,7 +10,7 @@ Trong **Toàn mạng**, chọn **Trạm** và mở bộ lọc **Tất cả** đ�
 
 Ở chế độ **Tự động**, nét xanh mảnh biểu thị đoạn có một hoặc hai tuyến buýt, nét đậm biểu thị đoạn có từ ba tuyến cùng đi qua. Số tuyến tính theo các tuyến đang hiển thị. Metro có màu xanh lam và buýt sông có màu tím. Khi phóng gần, mã tuyến hiện dọc đường và các tuyến tách thành những nét song song. Đoạn quá đông tuyến vẫn được gộp cho đến khi đủ chỗ. Bấm vào đoạn chung để chọn tuyến, hoặc rê chuột lên một dòng trong bảng để làm nổi tuyến đó.
 
-Chọn **Màu theo tuyến** để luôn dùng màu riêng, hoặc **Một màu** để xem toàn mạng cùng màu. Có thể bật hoặc tắt **Tách tuyến song song** trong **Lớp bản đồ**. Các nét dịch ngang chỉ để dễ đọc. Khi chọn một tuyến, bản đồ bám theo lộ trình của tuyến. Cự ly, phân tích vùng, đường đi bộ và các tệp xuất giữ nguyên hình học gốc.
+Chọn **Màu theo tuyến** để luôn dùng màu riêng, hoặc **Một màu** để xem toàn mạng cùng màu. Có thể bật hoặc tắt **Tách tuyến song song** trong **Lớp bản đồ**. Các nét dịch ngang chỉ để dễ đọc. Khi chọn riêng một tuyến buýt, có thể tắt **Bám tim đường** trong **Lớp bản đồ** để đối chiếu với lộ trình gốc. Cự ly, phân tích vùng, đường đi bộ và các tệp xuất giữ nguyên hình học gốc.
 
 ## Metro và Buýt
 
@@ -41,8 +41,8 @@ npm run preview
 
 Cloudflare phục vụ thư mục `dist` sau khi chạy `npm run build`. Các lớp bản đồ nằm trong `public/data`. Dữ liệu lưu theo kỳ và chưa tự động cập nhật.
 
-Khi thay dữ liệu tuyến trong `public/data/network.json`, chạy `python scripts/build_strands.py` với NumPy và Shapely 2 để tạo lại `public/data/strands.json` trước khi build. Đồ thị này ghép các đỉnh trong khoảng 4 m và tách đoạn theo các đỉnh chung trên cùng hướng. Khác biệt hình học có thể khiến một số đoạn gần nhau vẫn được xem là đường riêng.
+Khi thay `network.json`, `roads.json` hoặc `local.json` trong `public/data`, chạy `python scripts/build_strands.py` với NumPy và Shapely 2 để tạo lại `public/data/strands.json` trước khi build. Bản đồ đối chiếu hướng và khoảng cách với tim đường trong phạm vi 18 m trên đường chính, 8 m trên đường nhỏ. Điểm thiếu đường phù hợp được giữ theo vệt tuyến. Các đỉnh gần nhau trong phạm vi 4 m được ghép để dựng trục chung. Tuyến rẽ được ưu tiên xếp về phía rẽ. Việc căn đường phục vụ hiển thị, có thể nhầm đường song hành hoặc đường ở cao độ khác tại nút giao. Metro và buýt sông được xử lý riêng.
 
-Chạy `node --experimental-transform-types scripts/check_strands.mjs` để kiểm tra đường đi hai chiều, ghép ô bản đồ, lọc và tách màu.
+Chạy `python scripts/check_centerlines.py` để kiểm tra trường hợp đường cắt ngang, rẽ, đường song hành và nhánh vào trạm. Chạy `node --experimental-transform-types scripts/check_strands.mjs` để kiểm tra đường đi hai chiều, ghép ô bản đồ, lọc và tách màu.
 
 Để chạy kiểm thử giao diện, cài Playwright cho Python và Chrome. Đặt biến môi trường `TEST_URL` trỏ tới địa chỉ đang chạy rồi chạy `python checks/check.py`.

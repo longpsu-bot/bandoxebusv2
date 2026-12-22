@@ -114,6 +114,7 @@ export class Atlas {
   lastVolume?: Scope | string
   loadedLayers = false
   private strands: StrandSource
+  private centerline = true
   private shown = new Map<string, boolean>()
   private pointerFrame = 0
   level = 0
@@ -154,6 +155,9 @@ export class Atlas {
     })
     const m = this.map
     this.strands = new StrandSource(m)
+    this.strands.onRoute = (code) => {
+      if (this.ready && this.session?.route?.code === code && this.centerline) this.drawFocus()
+    }
     m.touchZoomRotate.disableRotation()
     this.tooltip.className = 'tooltip'
     this.tooltip.hidden = true
@@ -339,18 +343,26 @@ export class Atlas {
     if (!this.ready || next === this.level) return
     this.level = next
     if (this.lastView?.metro) this.data('rail', this.railLine())
-    const r = this.session?.route
-    if (r) {
-      const variants = this.session?.route ? this.lastView!.variants : r.variants
-      this.data(
-        'focus',
-        fc(
-          variants.map((v) =>
-            ft(line(displayPath(v.coords, next)), { key: r.code, color: r.color, out: v.out }),
-          ),
-        ),
-      )
+    if (this.session?.route) this.drawFocus()
+  }
+  private drawFocus() {
+    const route = this.session?.route
+    if (!route || !this.lastView) {
+      this.data('focus', fc([]))
+      return
     }
+    const fitted =
+      this.centerline && !['MRT1', 'SWB1'].includes(route.code) ? this.strands.centerlines(route.code) : []
+    this.data(
+      'focus',
+      fc(
+        this.lastView.variants.map((v) => {
+          const matched = fitted[route.variants.indexOf(v)]
+          const path = matched || v.coords
+          return ft(line(displayPath(path, this.level)), { key: route.code, color: route.color, out: v.out })
+        }),
+      ),
+    )
   }
   async setup() {
     const m = this.map,
@@ -972,19 +984,10 @@ export class Atlas {
       split,
       route || codes.length === this.store.data.routes.length ? null : codes,
     )
+    const alignmentChanged = this.centerline !== layers.centerline
+    this.centerline = layers.centerline
+    if ((!same && (route || before?.route)) || (route && alignmentChanged)) this.drawFocus()
     if (!same && !(metro && priorMetro)) {
-      this.data(
-        'focus',
-        fc(
-          variants.map((v) =>
-            ft(line(displayPath(v.coords, this.level)), {
-              key: route?.code,
-              out: v.out,
-              color: route?.color,
-            }),
-          ),
-        ),
-      )
       this.data(
         'axes',
         fc(

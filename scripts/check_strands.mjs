@@ -31,6 +31,10 @@ function sample(t, z, mode, x = 0) {
   })
 }
 const t = graph(3)
+const [forward, reverse] = t.centerlines('1')
+assert.deepEqual(forward, [[-0.0004, 0.0004], [0.0002, 0.0004], [0.00175, 0.0004]])
+assert.deepEqual(reverse, forward.toReversed())
+assert.deepEqual(t.centerlines('not-a-route'), [])
 const lanes = sample(t, 16, 'a')
 const ys = lanes.map((l) => l.y)
 assert.equal(new Set(ys).size, 3)
