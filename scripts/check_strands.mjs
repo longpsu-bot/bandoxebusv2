@@ -32,22 +32,65 @@ function sample(t, z, mode, x = 0) {
 }
 const t = graph(3)
 const [forward, reverse] = t.centerlines('1')
-assert.deepEqual(forward, [[-0.0004, 0.0004], [0.0002, 0.0004], [0.00175, 0.0004]])
+assert.deepEqual(forward, [
+  [-0.0004, 0.0004],
+  [0.0002, 0.0004],
+  [0.00175, 0.0004],
+])
 assert.deepEqual(reverse, forward.toReversed())
 assert.deepEqual(t.centerlines('not-a-route'), [])
-const lanes = sample(t, 16, 'a')
+const lanes = sample(t, 16, 'p')
 const ys = lanes.map((l) => l.y)
 assert.equal(new Set(ys).size, 3)
 assert(ys[0] < ys[1] && ys[1] < ys[2] && ys[0] === ys[3])
-assert.deepEqual(sample(t, 16, 'a', -1), lanes)
+assert.deepEqual(sample(t, 16, 'p', -1), lanes)
 assert.equal(new Set(sample(t, 16, 's').map((x) => x.y)).size, 1)
-assert.equal(new Set(sample(t, 16, 'a1,3').map((x) => x.y)).size, 2)
-assert.equal(sample(t, 16, 'a1')[0].y, ys[1])
-assert.equal(sample(t, 16, 'a-').length, 0)
-assert.equal(sample(t, 12, 'a')[0].style, 'trunk')
-assert.equal(sample(t, 12, 'a1,2')[0].style, 'local')
+assert.equal(new Set(sample(t, 16, 'p1,3').map((x) => x.y)).size, 2)
+assert.equal(sample(t, 16, 'p1')[0].y, ys[1])
+assert.equal(sample(t, 16, 'p-').length, 0)
+assert.equal(sample(t, 12, 'g')[0].style, 'trunk')
+assert.equal(sample(t, 12, 'g1,2')[0].style, 'local')
 const dense = graph(28)
-assert.equal(sample(dense, 14, 'a')[0].style, 'bundle')
+assert.equal(sample(dense, 14, 'g')[0].style, 'trunk')
 assert.equal(new Set(sample(dense, 14, 'p').map((x) => x.y)).size, 28)
-assert.equal(new Set(sample(dense, 18, 'a').map((x) => x.y)).size, 28)
+assert.equal(new Set(sample(dense, 18, 'g').map((x) => x.y)).size, 1)
+const picked = t.sectionAt([0, 0.0004], ['1'], 'g')
+assert.deepEqual(picked.routes, [
+  { id: '1', dirs: [0, 1] },
+  { id: '2', dirs: [0] },
+  { id: '3', dirs: [0] },
+])
+assert.deepEqual(picked.path, forward)
+assert.deepEqual(
+  t.sectionAt([0, 0.0004], ['3'], 'g1,3').routes.map((r) => r.id),
+  ['1', '3'],
+)
+assert.equal(t.sectionAt([0, 0.0004], ['2'], 'g1,3'), null)
+const crossings = new StrandTiles({
+  nodes: [
+    [-200, 0],
+    [200, 0],
+    [0, 200],
+    [0, -200],
+  ],
+  groups: [[0, 1]],
+  paths: [
+    [0, [0, 1, 1]],
+    [1, [1, -1, 0]],
+    [2, [2, 0, 3]],
+  ],
+  routes: [
+    ['A', '#111'],
+    ['B', '#222'],
+    ['C', '#333'],
+  ],
+})
+assert.deepEqual(
+  crossings.sectionAt([0.00003, 0], ['A', 'B', 'C'], 'g').routes.map((r) => r.id),
+  ['A', 'B'],
+)
+assert.deepEqual(
+  crossings.sectionAt([0, 0.00004], ['A', 'B', 'C'], 'g').routes.map((r) => r.id),
+  ['C'],
+)
 console.log('Tile boundary, reverse direction, filters, grouping, dense and detailed views OK')

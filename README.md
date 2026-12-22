@@ -8,9 +8,11 @@ Trong **Toàn mạng**, chọn **Trạm** và mở bộ lọc **Tất cả** đ�
 
 ## Cách đọc bản đồ
 
-Ở chế độ **Tự động**, nét xanh mảnh biểu thị đoạn có một hoặc hai tuyến buýt, nét đậm biểu thị đoạn có từ ba tuyến cùng đi qua. Số tuyến tính theo các tuyến đang hiển thị. Metro có màu xanh lam và buýt sông có màu tím. Khi phóng gần, mã tuyến hiện dọc đường và các tuyến tách thành những nét song song. Đoạn quá đông tuyến vẫn được gộp cho đến khi đủ chỗ. Bấm vào đoạn chung để chọn tuyến, hoặc rê chuột lên một dòng trong bảng để làm nổi tuyến đó.
+**Gộp tuyến** là chế độ mặc định ở mọi mức thu phóng. Nét xanh mảnh biểu thị đoạn có một hoặc hai tuyến buýt, nét đậm biểu thị đoạn có từ ba tuyến cùng đi qua. Số tuyến tính theo các tuyến đang hiển thị. Metro có màu xanh lam và buýt sông có màu tím.
 
-Chọn **Màu theo tuyến** để luôn dùng màu riêng, hoặc **Một màu** để xem toàn mạng cùng màu. Có thể bật hoặc tắt **Tách tuyến song song** trong **Lớp bản đồ**. Các nét dịch ngang chỉ để dễ đọc. Khi chọn riêng một tuyến buýt, có thể tắt **Bám tim đường** trong **Lớp bản đồ** để đối chiếu với lộ trình gốc. Cự ly, phân tích vùng, đường đi bộ và các tệp xuất giữ nguyên hình học gốc.
+Bấm vào đoạn đường có nhiều tuyến để xem danh sách bên phải. Chọn một dòng để xem riêng lộ trình và các trạm của lượt chạy qua đoạn đã bấm. Nút **Quay lại** mở lại danh sách ở đúng vị trí trên bản đồ. Đoạn có một tuyến sẽ mở trực tiếp tuyến đó.
+
+Trong trình đơn **Gộp tuyến** ở góc trên bên phải, chọn **Tách song song** khi cần so sánh các tuyến bằng màu riêng, hoặc **Một màu** để xem toàn mạng cùng màu. Khi xem một tuyến buýt, có thể bật **Hiện các tuyến khác** hoặc tắt **Bám tim đường** trong **Lớp bản đồ** để đối chiếu. Cự ly, phân tích vùng, đường đi bộ và các tệp xuất giữ nguyên hình học gốc.
 
 ## Metro và Buýt
 

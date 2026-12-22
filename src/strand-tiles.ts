@@ -88,7 +88,6 @@ function strand(
   z: number,
   spread: boolean,
   overview: boolean,
-  automatic: boolean,
 ): Run[] {
   const world = tileSize * 2 ** z
   const runs: Run[] = []
@@ -116,10 +115,6 @@ function strand(
   const count = (seq.length + 1) / 2
   const distance = new Float64Array(count)
   const styles: string[] = []
-  // A corridor with less than about two pixels per route reads as a
-  // braid. Keep it together in automatic view until enough space opens.
-  const minimumGap = automatic && z < 18 ? Math.max(1.88, pitch[z] * 0.61) : 0
-  const shifts = new Float64Array(count)
   const sumX = new Float64Array(count),
     sumY = new Float64Array(count)
   for (let i = 1; i < count; i++) {
@@ -135,34 +130,14 @@ function strand(
         n = members.length
       if (n > 1) {
         const gap = Math.min(pitch[z], span[z] / (n - 1))
-        if (gap < minimumGap) styles[i] = 'bundle'
-        else {
-          shift = Math.sign(gid) * (members.indexOf(route) - (n - 1) / 2) * gap
-          if (z >= 12 && gap < pitch[z] * 0.75) styles[i] = gap < 1.6 ? 'narrow' : 'medium'
-        }
+
+        shift = Math.sign(gid) * (members.indexOf(route) - (n - 1) / 2) * gap
+        if (z >= 12 && gap < pitch[z] * 0.75) styles[i] = gap < 1.6 ? 'narrow' : 'medium'
       }
     }
     distance[i] = distance[i - 1] + Math.sqrt(dx * dx + dy * dy)
-    shifts[i] = shift
-    sumX[i] = -dy
-    sumY[i] = dx
-  }
-  if (minimumGap) {
-    // Bridge very short interruptions at junctions to avoid constantly
-    // splitting and rejoining within the same intersection.
-    let previous = 0
-    for (let i = 1; i < count; i++) {
-      if (styles[i] !== 'bundle') continue
-      if (previous && distance[i - 1] - distance[previous] < Math.min(115, (125 * world) / 39_300_000)) {
-        styles.fill('bundle', previous + 1, i)
-        shifts.fill(0, previous + 1, i)
-      }
-      previous = i
-    }
-  }
-  for (let i = 1; i < count; i++) {
-    sumX[i] = sumX[i - 1] + sumX[i] * shifts[i]
-    sumY[i] = sumY[i - 1] + sumY[i] * shifts[i]
+    sumX[i] = sumX[i - 1] - dy * shift
+    sumY[i] = sumY[i - 1] + dx * shift
   }
   const total = distance[count - 1]
   if (!total) return runs
@@ -287,6 +262,76 @@ export class StrandTiles {
         return coords
       })
   }
+  // Pick a single physical edge first. A pixel box alone also catches
+  // cross streets or opposite carriageways that have no shared segment.
+  sectionAt(point: XY, candidates: string[], config: string) {
+    const wanted = new Set(candidates)
+    const mask = config.slice(1)
+    const visible = new Set(mask.split(','))
+    const eligible = (idx: number) => !mask || visible.has(this.graph.routes[idx][0])
+    const [x, y] = project([point[0] * 1e6, point[1] * 1e6])
+    let best = Infinity,
+      pathIndex = -1,
+      pos = 0,
+      fraction = 0
+    for (let i = 0; i < this.graph.paths.length; i++) {
+      const [idx, seq] = this.graph.paths[i]
+      if (!wanted.has(this.graph.routes[idx][0]) || !eligible(idx)) continue
+      for (let j = 0; j < seq.length - 2; j += 2) {
+        const a = this.nodes[seq[j]],
+          b = this.nodes[seq[j + 2]]
+        const dx = b[0] - a[0],
+          dy = b[1] - a[1],
+          len = dx * dx + dy * dy
+        if (!len) continue
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len))
+        const d = (a[0] + t * dx - x) ** 2 + (a[1] + t * dy - y) ** 2
+        if (d < best) {
+          pathIndex = i
+          pos = j
+          fraction = t
+          best = d
+        }
+      }
+    }
+    if (pathIndex < 0) return null
+    const [route, seq] = this.graph.paths[pathIndex]
+    const a = seq[pos],
+      b = seq[pos + 2],
+      gid = Math.abs(seq[pos + 1])
+    const members = new Set((gid ? this.graph.groups[gid - 1] : [route]).filter(eligible))
+    const directions = new Map<number, number[]>()
+    const variants = new Map<number, number>()
+    for (const [idx, track] of this.graph.paths) {
+      if (!members.has(idx)) continue
+      const dir = variants.get(idx) ?? 0
+      variants.set(idx, dir + 1)
+      for (let j = 0; j < track.length - 2; j += 2) {
+        if ((track[j] === a && track[j + 2] === b) || (track[j] === b && track[j + 2] === a)) {
+          const dirs = directions.get(idx) ?? []
+          dirs.push(dir)
+          directions.set(idx, dirs)
+          break
+        }
+      }
+    }
+    const routes = Array.from(directions, ([idx, dirs]) => ({ id: this.graph.routes[idx][0], dirs }))
+    let start = pos,
+      end = pos + 2
+    if (gid) {
+      while (start >= 2 && Math.abs(seq[start - 1]) === gid) start -= 2
+      while (end + 2 < seq.length && Math.abs(seq[end + 1]) === gid) end += 2
+    }
+    const path: XY[] = []
+    for (let j = start; j <= end; j += 2) {
+      const [u, v] = this.graph.nodes[seq[j]]
+      path.push([u / 1e6, v / 1e6])
+    }
+    const p = this.graph.nodes[a],
+      q = this.graph.nodes[b]
+    const xy: XY = [(p[0] + fraction * (q[0] - p[0])) / 1e6, (p[1] + fraction * (q[1] - p[1])) / 1e6]
+    return { routes, path, xy }
+  }
   tile(z: number, x: number, y: number, config: string) {
     if (this.config !== config) {
       this.config = config
@@ -298,9 +343,8 @@ export class StrandTiles {
       this.groups = this.graph.groups.map((g) => g.filter((idx) => this.active.has(idx)))
       this.cache.clear()
     }
-    const automatic = config[0] === 'a' || config[0] === 'b'
-    const overview = automatic && z < 13
-    const spread = config[0] === 'p' || config[0] === 'a'
+    const overview = config[0] === 'g'
+    const spread = config[0] === 'p'
     const size = tileSize * 2 ** z,
       ox = tileSize * x,
       oy = tileSize * y
@@ -325,7 +369,7 @@ export class StrandTiles {
       if (!this.active.has(idx)) continue
       let path = batch.get(i)
       if (!path) {
-        path = strand(seq, idx, this.nodes, this.groups, z, spread, overview, automatic)
+        path = strand(seq, idx, this.nodes, this.groups, z, spread, overview)
         batch.set(i, path)
       }
       const [code, color] = this.graph.routes[idx]

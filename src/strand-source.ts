@@ -2,6 +2,7 @@ import maplibregl from 'maplibre-gl'
 
 import type { XY } from './model'
 
+export type Segment = { routes: { id: string; dirs: number[] }[]; path: XY[]; xy: XY }
 type Pending = {
   tile: { id: number; z: number; x: number; y: number; config: string }
   resolve: (value: { data: ArrayBuffer }) => void
@@ -13,7 +14,16 @@ export class StrandSource {
   private worker = new Worker(new URL('./strand-worker.ts', import.meta.url), { type: 'module' })
   private serial = 0
   private pending = new Map<number, Pending>()
-  private config = 'a'
+  private config = 'g'
+  private requested?: { id: number; done: (s: Segment | null) => void }
+  inspect(xy: XY, codes: string[], done: (s: Segment | null) => void) {
+    const id = ++this.serial
+    this.requested = { id, done }
+    this.worker.postMessage({ id, section: { xy, codes }, config: this.config })
+  }
+  cancelInspect() {
+    this.requested = undefined
+  }
   private refreshQueued = false
   private routePaths = new Map<string, XY[][]>()
   onRoute: (code: string) => void = () => {}
@@ -26,6 +36,14 @@ export class StrandSource {
   }
   constructor(private map: maplibregl.Map) {
     this.worker.onmessage = ({ data }) => {
+      if (data.section) {
+        if (this.requested?.id === data.id) {
+          const { done } = this.requested!
+          this.requested = undefined
+          done(data.result ?? null)
+        }
+        return
+      }
       if (data.route) {
         if (!data.error) {
           this.routePaths.set(data.route, data.paths)
@@ -82,10 +100,10 @@ export class StrandSource {
       promoteId: 'key',
     })
   }
-  configure(automatic: boolean, parallel: boolean, codes: string[] | null) {
-    const mode = automatic ? (parallel ? 'a' : 'b') : parallel ? 'p' : 's'
+  configure(mode: 'g' | 'p' | 's', codes: string[] | null) {
     const next = mode + (codes === null ? '' : codes.length ? codes.join(',') : '-')
     if (next === this.config) return
+    this.cancelInspect()
     this.config = next
     // Apply at most one change per frame, after MapLibre resumes any
     // tile manager paused by concurrent layout or layer changes.

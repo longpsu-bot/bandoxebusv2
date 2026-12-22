@@ -30,10 +30,11 @@ import {
   stopLabels,
 } from './model'
 import { addPointIcons } from './points'
-import { StrandSource } from './strand-source'
+import { StrandSource, type Segment } from './strand-source'
 import { detailLevel, displayPath } from './curves'
 import type { Geometry, FeatureCollection } from 'geojson'
-export type Pick = { kind: string; id: any }
+export type Pick = { kind: string; id: any; dir?: number }
+export type Corridor = Segment & { center: XY; zoom: number; street: string }
 const family = ['Arial']
 const roadGray = '#aebcc1'
 const round = { 'line-cap': 'round', 'line-join': 'round' }
@@ -47,8 +48,6 @@ const widthAt = (base: number, local: number, trunk: number) => [
   local,
   'trunk',
   trunk,
-  'bundle',
-  trunk + 0.5,
   'metro',
   trunk + 1.1,
   'river',
@@ -80,15 +79,13 @@ const routePaint = [
   '#55a19d',
   'trunk',
   '#067e79',
-  'bundle',
-  '#067e79',
   'metro',
   '#2652b0',
   'river',
   '#7259bb',
   ['get', 'color'],
 ]
-export type ColorMode = 'auto' | 'routes' | 'single'
+export type ColorMode = 'group' | 'routes' | 'single'
 const pointFeature = (s: Stop) => {
   const kind = stopKind(s)
   return ft(pt(s.xy), {
@@ -125,6 +122,8 @@ export class Atlas {
   pointer = ''
   tooltip = document.createElement('div')
   onPick: (v: Pick[]) => void = () => {}
+  onSection: (s: Corridor) => void = () => {}
+  private grouped = true
   onShape: (g: Geometry) => void = () => {}
   onReady: () => void = () => {}
   onFail: () => void = () => {}
@@ -186,8 +185,35 @@ export class Atlas {
     })
     m.on('click', (e) => {
       if (this.tool || this.floating) return
+      this.strands.cancelInspect()
       const hit = this.hit(e.point, 5)
-      if (hit[0]?.kind === 'cluster') {
+      if (!this.session?.route && hit[0]?.kind === 'route') {
+        const p = e.point
+        const names = new Set(
+          m
+            .queryRenderedFeatures(
+              [
+                [p.x - 5, p.y - 5],
+                [p.x + 5, p.y + 5],
+              ],
+              { layers: ['street'] },
+            )
+            .map((f) => f.properties.n as string)
+            .filter(Boolean),
+        )
+        const street = names.size === 1 ? [...names][0] : ''
+        this.strands.inspect(
+          e.lngLat.toArray(),
+          hit.map((v) => v.id),
+          (section) => {
+            if (!section?.routes.length) return
+            if (section.routes.length === 1) {
+              const r = section.routes[0]
+              this.onPick([{ kind: 'route', id: r.id, dir: r.dirs[0] }])
+            } else this.onSection({ ...section, street, center: m.getCenter().toArray(), zoom: m.getZoom() })
+          },
+        )
+      } else if (hit[0]?.kind === 'cluster') {
         const c = hit[0].id
         m.easeTo({ center: c.xy, zoom: Math.max(m.getZoom() + 1.5, c.zoom), duration: 430 })
       } else this.onPick(hit)
@@ -221,14 +247,7 @@ export class Atlas {
           const t = store.t[v.id]
           text = t.name + ' · ' + formatDaily(t.total) + ' vé/ngày'
         }
-        if (v.kind === 'route')
-          text =
-            (a.length > 1 ? a.length + ' tuyến · ' : 'Tuyến ') +
-            a
-              .map((x) => x.id)
-              .slice(0, 6)
-              .join(', ') +
-            (a.length > 6 ? '…' : '')
+        if (v.kind === 'route') text = a.length > 1 ? 'Bấm để xem các tuyến qua đoạn này' : 'Tuyến ' + v.id
         if (v.kind === 'ward') text = nameOf(store.w.get(v.id)!)
         if (v.kind === 'cluster') text = v.id.label + ' · Bấm để phóng to'
         if (v.kind === 'road') text = store.roads.find((x) => x.id === v.id)?.name || ''
@@ -381,7 +400,7 @@ export class Atlas {
     this.level = detailLevel(m.getZoom())
     const paths = { tolerance: 0.065, maxzoom: 18 }
     this.strands.install()
-    for (const id of ['scope', 'axes', 'pin', 'outside']) source(id)
+    for (const id of ['scope', 'axes', 'pin', 'outside', 'section']) source(id)
     source('focus', fc([]), paths)
     source('hubs', fc(d.stops.filter((s) => ['metro', 'terminal'].includes(stopKind(s))).map(pointFeature)))
     source('rail', this.railLine(), paths)
@@ -492,6 +511,25 @@ export class Atlas {
       },
       round,
       { 'source-layer': 'bus' },
+    )
+    add('sectionCase', 'line', 'section', { 'line-width': 9, 'line-color': 'white' }, round, {
+      filter: ['==', ['geometry-type'], 'LineString'],
+    })
+    add('sectionLine', 'line', 'section', { 'line-width': 5.5, 'line-color': '#1559b0' }, round, {
+      filter: ['==', ['geometry-type'], 'LineString'],
+    })
+    add(
+      'sectionPoint',
+      'circle',
+      'section',
+      {
+        'circle-radius': 5.5,
+        'circle-color': 'white',
+        'circle-stroke-color': '#1559b0',
+        'circle-stroke-width': 3,
+      },
+      {},
+      { filter: ['==', ['geometry-type'], 'Point'] },
     )
     add(
       'activeHalo',
@@ -672,7 +710,7 @@ export class Atlas {
         'icon-text-fit': 'both',
         'icon-text-fit-padding': [4, 6, 4, 6],
       },
-      { minzoom: 13, 'source-layer': 'bus', filter: ['!=', ['get', 'style'], 'bundle'] },
+      { minzoom: 13, 'source-layer': 'bus' },
     )
     add(
       'stopNames',
@@ -977,11 +1015,9 @@ export class Atlas {
         5,
       ])
     }
-    const split = layers.parallel && multi && !background
-    const automatic = palette === 'auto' && !background && !metro
+    this.grouped = palette === 'group' && !background
     this.strands.configure(
-      automatic,
-      split,
+      this.grouped ? 'g' : palette === 'routes' && !background ? 'p' : 's',
       route || codes.length === this.store.data.routes.length ? null : codes,
     )
     const alignmentChanged = this.centerline !== layers.centerline
@@ -1040,7 +1076,7 @@ export class Atlas {
     this.show('wardsBorder', layers.wards || wardMode)
     this.show('wardNames', layers.labels && (!metro || !!metro.current))
     this.show('roadNames', layers.labels && layers.roads)
-    this.show('badge', showRoutes && !soft && layers.labels)
+    this.show('badge', showRoutes && !soft && layers.labels && !this.grouped)
     for (const l of ['substreet', 'streetEdge', 'street', 'principal']) this.show(l, layers.roads)
     for (const l of ['ticketCluster', 'ticketNumber', 'tickets']) this.show(l, showV)
     for (const l of ['stopCluster', 'stopNumber', 'stopHalo', 'stops', 'stopIcon', 'stopNames'])
@@ -1068,6 +1104,12 @@ export class Atlas {
     else if (scope && scope !== before?.scope && mode !== 'area') this.fit(scope.geometry)
     else if (mode !== before?.mode && !scope && !route && !this.firstLoad) this.home()
     this.firstLoad = false
+  }
+  markSection(section?: Corridor) {
+    if (!this.ready) return
+    this.data('section', fc(section ? [ft(line(section.path)), ft(pt(section.xy))] : []))
+    this.hover()
+    if (section) this.map.easeTo({ center: section.center, zoom: section.zoom, duration: 320 })
   }
   pin(item?: Pick, fly = false) {
     if (!this.ready) return

@@ -5,9 +5,13 @@ const graph = fetch('/data/strands.json?v=2').then(async (response) => {
   return new StrandTiles(await response.json())
 })
 self.onmessage = async (event) => {
-  const { id, z, x, y, config, route } = event.data
+  const { id, z, x, y, config, route, section } = event.data
   try {
     const src = await graph
+    if (section) {
+      self.postMessage({ id, section: true, result: src.sectionAt(section.xy, section.codes, config) })
+      return
+    }
     if (route) {
       self.postMessage({ route, paths: src.centerlines(route) })
       return
@@ -15,6 +19,6 @@ self.onmessage = async (event) => {
     const bytes = src.tile(z, x, y, config)
     self.postMessage({ id, data: bytes.buffer }, { transfer: [bytes.buffer] })
   } catch (e) {
-    self.postMessage({ id, route, error: String(e) })
+    self.postMessage({ id, route, section: !!section, error: String(e) })
   }
 }

@@ -120,7 +120,6 @@ export type Visibility = {
   labels: boolean
   wards: boolean
   network: boolean
-  parallel: boolean
   centerline: boolean
   stops: boolean
   hubs: boolean
