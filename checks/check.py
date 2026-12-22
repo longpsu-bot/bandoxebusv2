@@ -36,6 +36,18 @@ def test():
             assert loc('.stats b').all_text_contents()[:2]==['181','5.918']
             assert not any(x in loc('body').inner_text() for x in ('eBMS','GoAFC','Nguồn dữ liệu'))
             photo('desktop')
+            expect(loc('.legend .trunkLine')).to_be_visible()
+            click('.sourceBtn');click('[data-color="routes"]')
+            expect(loc('.legend .palette')).to_be_visible()
+            click('.layerBtn')
+            split=loc('.layerDrop button:has-text("Tách tuyến song song")')
+            expect(split.locator('i.checked')).to_have_count(1)
+            split.click()
+            expect(split.locator('i.checked')).to_have_count(0)
+            split.click()
+            click('.layerBtn')
+            click('.sourceBtn');click('[data-color="auto"]')
+            expect(loc('.legend .trunkLine')).to_be_visible()
             expect(loc('.legend img[alt="Ga metro"]')).to_have_count(1)
             expect(loc('.legend img[alt="Bến xe"]')).to_have_count(1)
             click('.tabs button:nth-child(2)')
@@ -118,9 +130,9 @@ def test():
                 return
             if 'quick' not in sys.argv:
                 assert len(set(loc('.badge').evaluate_all('(tags)=>tags.map(t=>t.style.color)')))==40
-                click('.sourceBtn')
+                click('.sourceBtn');click('[data-color="single"]')
                 assert len(set(loc('.badge').evaluate_all('(tags)=>tags.map(t=>t.style.color)')))==1
-                click('.sourceBtn')
+                click('.sourceBtn');click('[data-color="auto"]')
                 loc('.row.route').first.hover()
                 photo('highlight')
                 search('8TC');expect(loc('h1')).to_have_text('Tuyến 08')

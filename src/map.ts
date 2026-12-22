@@ -30,6 +30,7 @@ import {
   stopLabels,
 } from './model'
 import { addPointIcons } from './points'
+import { StrandSource } from './strand-source'
 import { detailLevel, displayPath } from './curves'
 import type { Geometry, FeatureCollection } from 'geojson'
 export type Pick = { kind: string; id: any }
@@ -39,7 +40,55 @@ const round = { 'line-cap': 'round', 'line-join': 'round' }
 const txt = { 'text-font': family, 'text-field': ['get', 'n'], 'text-size': 12, 'text-padding': 7 }
 const halo = { 'text-color': '#465b62', 'text-halo-color': '#f9faf8', 'text-halo-width': 1.7 }
 const zoom = (...values: any[]) => ['interpolate', ['linear'], ['zoom'], ...values]
-const laneWidth = zoom(7, 0.8, 10, 1.65, 12, 2.7, 16, 5)
+const widthAt = (base: number, local: number, trunk: number) => [
+  'match',
+  ['get', 'style'],
+  'local',
+  local,
+  'trunk',
+  trunk,
+  'bundle',
+  trunk + 0.5,
+  'metro',
+  trunk + 1.1,
+  'river',
+  local + 0.6,
+  'narrow',
+  1.22,
+  'medium',
+  1.88,
+  base,
+]
+const laneWidth = zoom(
+  7,
+  widthAt(0.86, 0.88, 1.35),
+  10,
+  widthAt(1.45, 1.35, 2.15),
+  12,
+  widthAt(1.96, 1.55, 2.56),
+  13,
+  widthAt(2.15, 1.75, 2.9),
+  15,
+  widthAt(2.85, 2, 3.55),
+  18,
+  widthAt(3.95, 2, 3.75),
+)
+const routePaint = [
+  'match',
+  ['get', 'style'],
+  'local',
+  '#55a19d',
+  'trunk',
+  '#067e79',
+  'bundle',
+  '#067e79',
+  'metro',
+  '#2652b0',
+  'river',
+  '#7259bb',
+  ['get', 'color'],
+]
+export type ColorMode = 'auto' | 'routes' | 'single'
 const pointFeature = (s: Stop) => {
   const kind = stopKind(s)
   return ft(pt(s.xy), {
@@ -64,11 +113,12 @@ export class Atlas {
   lastStops?: Scope | string
   lastVolume?: Scope | string
   loadedLayers = false
+  private strands: StrandSource
+  private shown = new Map<string, boolean>()
+  private pointerFrame = 0
   level = 0
-  multi = true
   hovering = ''
   networkOpacity = 0.78
-  previousCodes = ''
   firstLoad = true
   floating = false
   pointer = ''
@@ -88,7 +138,7 @@ export class Atlas {
       style: {
         version: 8,
         sources: {},
-        layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#f1f2ed' } }],
+        layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#f7f8f7' } }],
       },
       center: HOME,
       zoom: el.offsetWidth < 600 ? 10.45 : 10.85,
@@ -97,16 +147,13 @@ export class Atlas {
       pitchWithRotate: false,
       dragRotate: false,
       attributionControl: false,
-      fadeDuration: 110,
-      // On standard-density screens supersample thin diagonal lines within a fixed pixel budget.
-      pixelRatio: Math.max(
-        window.devicePixelRatio,
-        Math.min(1.4, Math.sqrt(1750000 / Math.max(1, el.clientWidth * el.clientHeight))),
-      ),
+      fadeDuration: 40,
+      pixelRatio: Math.min(window.devicePixelRatio, 1.6),
       renderWorldCopies: false,
-      canvasContextAttributes: { antialias: true },
+      canvasContextAttributes: { antialias: false },
     })
     const m = this.map
+    this.strands = new StrandSource(m)
     m.touchZoomRotate.disableRotation()
     this.tooltip.className = 'tooltip'
     this.tooltip.hidden = true
@@ -143,51 +190,55 @@ export class Atlas {
       this.hideTip()
     })
     m.on('mousemove', (e) => {
-      if (!this.ready || this.tool || m.isMoving()) return
-      const a = this.hit(e.point, 3),
-        v = a[0]
-      if (!v) {
-        this.hideTip()
-        return
-      }
-      this.hover(v.kind === 'route' ? v.id : undefined)
-      let text = ''
-      if (v.kind === 'station') text = store.s.get(v.id)!.name
-      if (v.kind === 'stop') {
-        const s = store.s.get(v.id)!
-        const walk = this.lastView?.metro?.walks.find((w) => w.stop === s.id)
-        text =
-          stopLabels[stopKind(s)] +
-          ' · ' +
-          s.name +
-          ' · ' +
-          (walk ? num(walk.m) + ' m đi bộ' : s.routes.length + ' mã tuyến')
-      }
-      if (v.kind === 'ticket') {
-        const t = store.t[v.id]
-        text = t.name + ' · ' + formatDaily(t.total) + ' vé/ngày'
-      }
-      if (v.kind === 'route')
-        text =
-          'Tuyến ' +
-          a
-            .map((x) => x.id)
-            .slice(0, 6)
-            .join(', ') +
-          (a.length > 6 ? '…' : '')
-      if (v.kind === 'ward') text = nameOf(store.w.get(v.id)!)
-      if (v.kind === 'cluster') text = v.id.label + ' · Bấm để phóng to'
-      if (v.kind === 'road') text = store.roads.find((x) => x.id === v.id)?.name || ''
-      m.getCanvas().style.cursor = 'pointer'
-      this.tooltip.hidden = false
-      this.tooltip.textContent = text
-      this.tooltip.style.left =
-        Math.max(4, Math.min(e.point.x + 12, el.offsetWidth - this.tooltip.offsetWidth - 8)) + 'px'
-      this.tooltip.style.top = Math.max(4, e.point.y - this.tooltip.offsetHeight - 10) + 'px'
-      if (v.kind === 'ward' && this.pointer !== v.id) {
-        this.pointer = v.id
-        m.setFilter('wardHover', ['==', ['get', 'key'], v.id])
-      }
+      if (this.pointerFrame || m.isMoving() || this.tool) return
+      this.pointerFrame = requestAnimationFrame(() => {
+        this.pointerFrame = 0
+        if (!this.ready || this.tool || m.isMoving()) return
+        const a = this.hit(e.point, 3),
+          v = a[0]
+        if (!v) {
+          this.hideTip()
+          return
+        }
+        this.hover(v.kind === 'route' && a.length === 1 ? v.id : undefined)
+        let text = ''
+        if (v.kind === 'station') text = store.s.get(v.id)!.name
+        if (v.kind === 'stop') {
+          const s = store.s.get(v.id)!
+          const walk = this.lastView?.metro?.walks.find((w) => w.stop === s.id)
+          text =
+            stopLabels[stopKind(s)] +
+            ' · ' +
+            s.name +
+            ' · ' +
+            (walk ? num(walk.m) + ' m đi bộ' : s.routes.length + ' mã tuyến')
+        }
+        if (v.kind === 'ticket') {
+          const t = store.t[v.id]
+          text = t.name + ' · ' + formatDaily(t.total) + ' vé/ngày'
+        }
+        if (v.kind === 'route')
+          text =
+            (a.length > 1 ? a.length + ' tuyến · ' : 'Tuyến ') +
+            a
+              .map((x) => x.id)
+              .slice(0, 6)
+              .join(', ') +
+            (a.length > 6 ? '…' : '')
+        if (v.kind === 'ward') text = nameOf(store.w.get(v.id)!)
+        if (v.kind === 'cluster') text = v.id.label + ' · Bấm để phóng to'
+        if (v.kind === 'road') text = store.roads.find((x) => x.id === v.id)?.name || ''
+        m.getCanvas().style.cursor = 'pointer'
+        this.tooltip.hidden = false
+        this.tooltip.textContent = text
+        this.tooltip.style.left =
+          Math.max(4, Math.min(e.point.x + 12, el.offsetWidth - this.tooltip.offsetWidth - 8)) + 'px'
+        this.tooltip.style.top = Math.max(4, e.point.y - this.tooltip.offsetHeight - 10) + 'px'
+        if (v.kind === 'ward' && this.pointer !== v.id) {
+          this.pointer = v.id
+          m.setFilter('wardHover', ['==', ['get', 'key'], v.id])
+        }
+      })
     })
     m.on('movestart', () => this.hideTip())
     m.getCanvas().addEventListener('mouseleave', () => this.hideTip())
@@ -280,13 +331,6 @@ export class Atlas {
   data(key: string, value: string | FeatureCollection) {
     ;(this.map.getSource(key) as GeoJSONSource).setData(value)
   }
-  networkLines() {
-    return fc(
-      this.store.data.routes.flatMap((r) =>
-        r.variants.map((v) => ft(line(displayPath(v.coords, this.level)), { key: r.code, color: r.color })),
-      ),
-    )
-  }
   railLine() {
     return fc([ft(line(displayPath(this.store.r.get('MRT1')!.variants[0].coords, this.level)))])
   }
@@ -294,9 +338,8 @@ export class Atlas {
     const next = detailLevel(this.map.getZoom())
     if (!this.ready || next === this.level) return
     this.level = next
-    this.data('lines', this.networkLines())
-    this.data('rail', this.railLine())
-    const r = this.session?.route || this.store.r.get(this.hovering)
+    if (this.lastView?.metro) this.data('rail', this.railLine())
+    const r = this.session?.route
     if (r) {
       const variants = this.session?.route ? this.lastView!.variants : r.variants
       this.data(
@@ -325,16 +368,7 @@ export class Atlas {
     await addPointIcons(m)
     this.level = detailLevel(m.getZoom())
     const paths = { tolerance: 0.065, maxzoom: 18 }
-    source('lines', this.networkLines(), paths)
-    const badges = d.routes.map((r, i) => {
-      const c = r.variants[0].coords
-      return ft(pt(c[Math.floor(c.length * (0.12 + ((i * 37) % 76) / 100))]), {
-        key: r.code,
-        n: r.code,
-        color: r.color,
-      })
-    })
-    source('pills', fc(badges))
+    this.strands.install()
     for (const id of ['scope', 'axes', 'pin', 'outside']) source(id)
     source('focus', fc([]), paths)
     source('hubs', fc(d.stops.filter((s) => ['metro', 'terminal'].includes(stopKind(s))).map(pointFeature)))
@@ -356,9 +390,9 @@ export class Atlas {
       clusterRadius: 19,
       clusterProperties: { total: ['+', ['get', 'v']] },
     })
-    add('zone', 'fill', 'city', { 'fill-color': '#e9eee9' })
+    add('zone', 'fill', 'city', { 'fill-color': '#f3f5f4' })
     add('terrain', 'fill', 'terrain', {
-      'fill-color': ['match', ['get', 'kind'], 'park', '#cfe4cf', '#acd7e7'],
+      'fill-color': ['match', ['get', 'kind'], 'park', '#dfeee2', '#b9dfef'],
     })
     add(
       'substreet',
@@ -372,7 +406,7 @@ export class Atlas {
       'streetEdge',
       'line',
       'street',
-      { 'line-width': zoom(10, 1, 13, 3, 17, 12), 'line-color': '#dae0d9' },
+      { 'line-width': zoom(10, 1, 13, 3, 17, 12), 'line-color': '#e3e9e6' },
       round,
       { minzoom: 11 },
     )
@@ -408,22 +442,45 @@ export class Atlas {
     })
     add('city', 'line', 'city', { 'line-width': 2, 'line-color': '#53766f', 'line-opacity': 0.85 })
     add('scopeBg', 'fill', 'scope', { 'fill-color': '#04b698', 'fill-opacity': 0.08 })
+    add('axisEdge', 'line', 'axes', { 'line-color': 'white', 'line-width': 9 }, round)
+    add('axis', 'line', 'axes', { 'line-color': '#255eaa', 'line-width': 5.5 }, round)
     add(
       'networkCase',
       'line',
       'lines',
-      { 'line-color': '#fff', 'line-width': zoom(7, 1.5, 10, 2.9, 12, 4.2, 16, 7.5), 'line-opacity': 0.8 },
+      {
+        'line-color': '#fff',
+        'line-width': zoom(7, 1.85, 10, 3.6, 12, 5, 13, 3.7, 16, 5.2),
+        'line-opacity': 0.77,
+      },
       round,
+      { 'source-layer': 'bus' },
     )
     add(
       'network',
       'line',
       'lines',
-      { 'line-width': laneWidth, 'line-color': '#008778', 'line-opacity': 0.62 },
+      {
+        'line-width': laneWidth,
+        'line-color': '#008778',
+        'line-opacity': 0.62,
+        'line-opacity-transition': { duration: 60 },
+      },
       round,
+      { 'source-layer': 'bus' },
     )
-    add('axisEdge', 'line', 'axes', { 'line-color': 'white', 'line-width': 8 }, round)
-    add('axis', 'line', 'axes', { 'line-color': '#255eaa', 'line-width': 4.4 }, round)
+    add(
+      'networkHighlight',
+      'line',
+      'lines',
+      {
+        'line-color': ['get', 'color'],
+        'line-width': zoom(8, 2, 13, 4, 17, 5.5),
+        'line-opacity': ['case', ['boolean', ['feature-state', 'focus'], false], 1, 0],
+      },
+      round,
+      { 'source-layer': 'bus' },
+    )
     add(
       'activeHalo',
       'line',
@@ -557,13 +614,15 @@ export class Atlas {
       'street',
       { 'text-color': '#6e7981', 'text-halo-width': 1.6, 'text-halo-color': '#fff' },
       { ...txt, 'symbol-placement': 'line', 'symbol-spacing': 360, 'text-size': 11 },
-      { minzoom: 12 },
+      { minzoom: 13 },
     )
     add('wardNames', 'symbol', 'labels', halo, {
       ...txt,
       'text-font': ['Arial Bold'],
       'text-size': zoom(8, 11.5, 12, 13.7, 16, 16),
-      'text-padding': 10,
+      'text-padding': zoom(8, 26, 11, 20, 14, 10),
+      'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'],
+      'text-radial-offset': 0.8,
     })
     const canvas = document.createElement('canvas')
     canvas.width = 80
@@ -584,19 +643,24 @@ export class Atlas {
     add(
       'badge',
       'symbol',
-      'pills',
+      'lines',
       { 'text-color': '#00655d' },
       {
         ...txt,
         'text-font': ['Arial Bold'],
-        'text-padding': 18,
-        'icon-padding': 28,
+        'text-field': ['get', 'key'],
+        'symbol-placement': 'line',
+        'symbol-spacing': 520,
+        'text-rotation-alignment': 'viewport',
+        'icon-rotation-alignment': 'viewport',
+        'text-padding': 27,
+        'icon-padding': 37,
         'text-size': 11.5,
         'icon-image': 'plate',
         'icon-text-fit': 'both',
         'icon-text-fit-padding': [4, 6, 4, 6],
       },
-      { minzoom: 9.4 },
+      { minzoom: 13, 'source-layer': 'bus', filter: ['!=', ['get', 'style'], 'bundle'] },
     )
     add(
       'stopNames',
@@ -621,13 +685,25 @@ export class Atlas {
       'hubIcon',
       'symbol',
       'hubs',
-      {},
+      {
+        ...halo,
+        'text-color': ['case', ['==', ['get', 'kind'], 'metro'], '#204997', '#92431b'],
+        'text-opacity': zoom(11.5, 0, 11.9, 1),
+      },
       {
         ...markerLayout,
+        'text-field': ['case', ['get', 'major'], ['get', 'n'], ''],
+        'text-font': ['Arial Bold'],
+        'text-size': 11.5,
+        'text-optional': true,
+        'text-radial-offset': 1.3,
+        'text-max-width': 10,
+        'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+        'text-padding': 6,
         'icon-size': zoom(9, 0.58, 12, 0.69, 15, 0.87),
-        'icon-padding': zoom(9, 13, 12, 5, 15, 2),
+        'icon-padding': zoom(9, 33, 11, 23, 13, 13, 16, 5),
       },
-      { minzoom: 9, filter: ['step', ['zoom'], ['get', 'major'], 11.8, true] },
+      { minzoom: 9, filter: ['step', ['zoom'], ['get', 'major'], 13.2, true] },
     )
     add(
       'stopIcon',
@@ -801,9 +877,12 @@ export class Atlas {
     if (f) this.onShape(f.geometry as Geometry)
   }
   show(key: string, v: boolean) {
+    if (this.shown.get(key) === v) return
+    this.shown.set(key, v)
     this.map.setLayoutProperty(key, 'visibility', v ? 'visible' : 'none')
   }
-  update(sel: Selection, view: View, layers: Visibility, multi: boolean) {
+  update(sel: Selection, view: View, layers: Visibility, palette: ColorMode) {
+    const multi = palette !== 'single'
     if (!this.ready) return
     const m = this.map,
       { mode, scope, route } = sel,
@@ -811,7 +890,7 @@ export class Atlas {
     const before = this.session
     const same = view === this.lastView
     const priorMetro = this.lastView?.metro
-    const wasHovering = !!this.hovering
+    if (this.hovering) this.hover()
     this.session = sel
     this.lastView = view
     const wardMode = mode === 'wards' && !scope && !route
@@ -820,24 +899,19 @@ export class Atlas {
     const showV = layers.volume && !route && !metro
     const showS = layers.stops && (!roadMode || !!scope)
     const showRoutes = layers.network
-    const soft = wardMode || showV || roadMode || !!route || !!metro || showS
+    const background =
+      !metro && (!!route || wardMode || (roadMode && !scope) || (showV && (!scope || sel.tab === 'tickets')))
+    const soft = background || showV || !!metro || showS
     this.show('network', showRoutes)
+    this.show('networkHighlight', showRoutes && !route)
     this.show('networkCase', showRoutes && !soft)
-    this.multi = multi
     this.hovering = ''
+    m.setPaintProperty('networkHighlight', 'line-color', multi ? ['get', 'color'] : '#00776b')
     m.setPaintProperty('activeLine', 'line-color', multi ? ['get', 'color'] : '#00776b')
     m.setPaintProperty('badge', 'text-color', multi ? ['get', 'color'] : '#00655d')
     m.setPaintProperty('badge', 'text-opacity', 1)
     m.setPaintProperty('badge', 'icon-opacity', 1)
-    m.setPaintProperty(
-      'network',
-      'line-color',
-      !metro && (wardMode || showV || roadMode || !!route) && (!scope || roadMode || sel.tab === 'tickets')
-        ? '#6e9295'
-        : multi
-          ? ['get', 'color']
-          : '#008475',
-    )
+    m.setPaintProperty('network', 'line-color', background ? '#6e9295' : multi ? routePaint : '#008475')
     this.networkOpacity = metro
       ? metro.walk
         ? 0.4
@@ -848,7 +922,7 @@ export class Atlas {
           ? sel.pointKind === 'metro' || sel.pointKind === 'ferry'
             ? 0.86
             : 0.34
-          : scope && !roadMode && sel.tab !== 'tickets'
+          : scope && sel.tab !== 'tickets'
             ? 0.87
             : soft
               ? 0.29
@@ -857,9 +931,11 @@ export class Atlas {
     const codes = metro?.walk
       ? this.store.s.get(metro.walk.stop)!.routes.filter((c) => metro.current?.codes.has(c))
       : view.visible.map((r) => r.code)
+    m.setPaintProperty('hubIcon', 'text-opacity', layers.labels ? zoom(11.5, 0, 11.9, 1) : 0)
     this.show('hubIcon', layers.hubs && !showS && !showV && !metro && !route && !sel.filter)
     for (const id of ['railLine', 'railCase', 'station', 'stationName', 'metroIcon'])
       this.show(id, !!metro && (id !== 'stationName' || layers.labels))
+    if (metro && !priorMetro) this.data('rail', this.railLine())
     if (!same && (metro || before?.mode === 'metro')) {
       const w = metro?.walk
       const gate = w?.exit ? 'Lối ra ' + w.exit : 'Lối ra ga'
@@ -889,18 +965,13 @@ export class Atlas {
         5,
       ])
     }
-    const key = JSON.stringify([!!route, codes])
-    if (this.previousCodes !== key) {
-      this.previousCodes = key
-      const f: any =
-        route || codes.length === this.store.data.routes.length
-          ? null
-          : ['in', ['get', 'key'], ['literal', codes]]
-      m.setFilter('network', f)
-      m.setFilter('networkCase', f)
-      m.setFilter('badge', f)
-    }
-    if (metro && priorMetro && wasHovering) this.data('focus', fc([]))
+    const split = layers.parallel && multi && !background
+    const automatic = palette === 'auto' && !background && !metro
+    this.strands.configure(
+      automatic,
+      split,
+      route || codes.length === this.store.data.routes.length ? null : codes,
+    )
     if (!same && !(metro && priorMetro)) {
       this.data(
         'focus',
@@ -1023,21 +1094,15 @@ export class Atlas {
   hover(c?: string) {
     if (!this.ready || this.session?.route) return
     if (this.hovering === (c || '')) return
-    this.hovering = c || ''
-    const r = c ? this.store.r.get(c) : undefined
-    this.map.setPaintProperty('network', 'line-opacity', r?.code?.length ? 0.13 : this.networkOpacity)
+    const old = this.hovering
+    const next = c && this.store.r.has(c) ? c : ''
+    if (old) this.map.removeFeatureState({ source: 'lines', sourceLayer: 'bus', id: old }, 'focus')
+    this.hovering = next
+    if (next) this.map.setFeatureState({ source: 'lines', sourceLayer: 'bus', id: next }, { focus: true })
+    if (!!old === !!next) return
+    this.map.setPaintProperty('network', 'line-opacity', next?.length ? 0.16 : this.networkOpacity)
     for (const key of ['text-opacity', 'icon-opacity'])
-      this.map.setPaintProperty('badge', key, r?.code ? ['case', ['==', ['get', 'key'], c!], 1, 0.2] : 1)
-    this.data(
-      'focus',
-      fc(
-        r
-          ? r.variants.map((v) =>
-              ft(line(displayPath(v.coords, this.level)), { key: c, out: v.out, color: r.color }),
-            )
-          : [],
-      ),
-    )
+      this.map.setPaintProperty('badge', key, next ? 0.35 : 1)
   }
   fitMetro(metro: NonNullable<View['metro']>, duration = 460) {
     const station = metro.current?.station
@@ -1081,6 +1146,8 @@ export class Atlas {
     clearTimeout(this.fitTimer)
     this.resize.disconnect()
     this.draw?.stop()
+    cancelAnimationFrame(this.pointerFrame)
     this.map.remove()
+    this.strands.destroy()
   }
 }

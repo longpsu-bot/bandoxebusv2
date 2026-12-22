@@ -163,8 +163,40 @@ nav button.active:after,
   background: #008576;
   border-radius: 2px 2px 0 0;
 }
-.sourceBtn {
+.colorPicker {
+  position: relative;
   margin-left: auto;
+}
+.colorPicker .colorDrop {
+  width: 308px;
+}
+.colorPicker .colorDrop small {
+  margin-top: 3px;
+  font-weight: 400;
+}
+.colorPicker .colorDrop svg {
+  margin-left: auto;
+}
+.colorPicker .colorDrop button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--teal);
+}
+.autoMark {
+  display: inline-block;
+  width: 22px;
+  height: 15px;
+  background: linear-gradient(
+    to bottom,
+    #008479 0 3px,
+    transparent 3px 6px,
+    #2876b3 6px 9px,
+    transparent 9px 12px,
+    #d26929 12px 15px
+  );
+  transform: skew(-20deg);
+  border-radius: 2px;
+}
+.sourceBtn {
   color: #435a64;
   font-size: 13px;
   white-space: nowrap;
@@ -423,6 +455,15 @@ kbd {
   width: 22px;
   border-top: 3px solid #008777;
   border-radius: 5px;
+}
+.localLine {
+  border-top: 2px solid #55a19d;
+}
+.trunkLine {
+  border-top: 4px solid #067e79;
+}
+.riverLine {
+  border-color: #7259bb;
 }
 .backColor {
   border-color: #d46020;

@@ -4,9 +4,13 @@ Bản đồ tương tác tra cứu tuyến, điểm dừng, địa bàn, sản l
 
 ## Trạm, ga và bến xe
 
-Trong **Toàn mạng**, chọn **Trạm** và mở bộ lọc **Tất cả** để xem riêng từng loại. Trạm buýt có biểu tượng xe màu xanh ngọc, ga metro có chữ M màu xanh lam, bến xe có hình nhà ga màu cam và bến buýt sông có hình tàu. Khi thu nhỏ bản đồ, các điểm gần nhau được gom nhóm. Trên lớp tuyến tổng quan, bản đồ ưu tiên ga metro và bến xe có từ 7 tuyến phục vụ.
+Trong **Toàn mạng**, chọn **Trạm** và mở bộ lọc **Tất cả** để xem riêng từng loại. Trạm buýt có biểu tượng xe màu xanh ngọc, ga metro có chữ M màu xanh lam, bến xe có hình xe buýt dưới mái che màu cam và bến buýt sông có hình tàu. Khi thu nhỏ bản đồ, các điểm gần nhau được gom nhóm. Trên lớp tuyến tổng quan, bản đồ ưu tiên ga metro và bến xe có từ 7 tuyến phục vụ.
 
-Nét tuyến được làm mượt theo mức thu phóng. Cự ly, phân tích vùng, đường đi bộ và các tệp xuất giữ nguyên hình học gốc.
+## Cách đọc bản đồ
+
+Ở chế độ **Tự động**, nét xanh mảnh biểu thị đoạn có một hoặc hai tuyến buýt, nét đậm biểu thị đoạn có từ ba tuyến cùng đi qua. Số tuyến tính theo các tuyến đang hiển thị. Metro có màu xanh lam và buýt sông có màu tím. Khi phóng gần, mã tuyến hiện dọc đường và các tuyến tách thành những nét song song. Đoạn quá đông tuyến vẫn được gộp cho đến khi đủ chỗ. Bấm vào đoạn chung để chọn tuyến, hoặc rê chuột lên một dòng trong bảng để làm nổi tuyến đó.
+
+Chọn **Màu theo tuyến** để luôn dùng màu riêng, hoặc **Một màu** để xem toàn mạng cùng màu. Có thể bật hoặc tắt **Tách tuyến song song** trong **Lớp bản đồ**. Các nét dịch ngang chỉ để dễ đọc. Khi chọn một tuyến, bản đồ bám theo lộ trình của tuyến. Cự ly, phân tích vùng, đường đi bộ và các tệp xuất giữ nguyên hình học gốc.
 
 ## Metro và Buýt
 
@@ -36,5 +40,9 @@ npm run preview
 ```
 
 Cloudflare phục vụ thư mục `dist` sau khi chạy `npm run build`. Các lớp bản đồ nằm trong `public/data`. Dữ liệu lưu theo kỳ và chưa tự động cập nhật.
+
+Khi thay dữ liệu tuyến trong `public/data/network.json`, chạy `python scripts/build_strands.py` với NumPy và Shapely 2 để tạo lại `public/data/strands.json` trước khi build. Đồ thị này ghép các đỉnh trong khoảng 4 m và tách đoạn theo các đỉnh chung trên cùng hướng. Khác biệt hình học có thể khiến một số đoạn gần nhau vẫn được xem là đường riêng.
+
+Chạy `node --experimental-transform-types scripts/check_strands.mjs` để kiểm tra đường đi hai chiều, ghép ô bản đồ, lọc và tách màu.
 
 Để chạy kiểm thử giao diện, cài Playwright cho Python và Chrome. Đặt biến môi trường `TEST_URL` trỏ tới địa chỉ đang chạy rồi chạy `python checks/check.py`.

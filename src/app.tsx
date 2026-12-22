@@ -82,7 +82,7 @@ import {
   exportView,
 } from './model'
 import { PointIcon, StopIcon } from './points'
-import { Atlas, Drawing, Pick } from './map'
+import { Atlas, Drawing, Pick, type ColorMode } from './map'
 import '@fontsource/be-vietnam-pro/400.css'
 import '@fontsource/be-vietnam-pro/500.css'
 import '@fontsource/be-vietnam-pro/600.css'
@@ -123,6 +123,7 @@ const layersFor = (s: Selection): Visibility => ({
   labels: true,
   roads: true,
   network: true,
+  parallel: true,
   stops: !!s.route || s.tab === 'stops',
   hubs: s.mode === 'network' && !s.route,
   volume:
@@ -152,6 +153,11 @@ const displayTitle = (s: Selection) =>
           : s.mode === 'volume'
             ? 'Trạm & sản lượng'
             : 'Trục đường chính'
+const colors = {
+  auto: ['Tự động', 'Phóng gần để xem màu từng tuyến.'],
+  routes: ['Màu theo tuyến', 'Giữ màu từng tuyến khi thu nhỏ.'],
+  single: ['Một màu', 'Dùng màu xanh cho mọi tuyến.'],
+} as const
 const step = 40
 function App({ db }: { db: Store }) {
   const container = useRef<HTMLDivElement>(null),
@@ -178,7 +184,10 @@ function App({ db }: { db: Store }) {
     [hidden, collapse] = useState(false),
     [width, setWidth] = useState(0)
   const [mobile, setMobile] = useState(false)
-  const [multi, colorMode] = useState(true)
+  const [palette, colorMode] = useState<ColorMode>('auto')
+  const [zoomLevel, setZoomLevel] = useState(10)
+  const overview = zoomLevel < 13
+  const multi = palette !== 'single'
   const { route, mode, scope, tab, dir } = sel
   const view = useMemo(() => db.view(sel), [db, sel])
   const types = useMemo(() => {
@@ -259,7 +268,7 @@ function App({ db }: { db: Store }) {
             : [...old.slice(-5), sel],
     )
     set(next)
-    setLayers(layersFor(next))
+    setLayers((old) => ({ ...layersFor(next), parallel: old.parallel }))
   }
   function home(m: Mode) {
     go(defaults(m), 'reset')
@@ -383,7 +392,12 @@ function App({ db }: { db: Store }) {
       return
     }
     atlas.current = a
-    a.onReady = () => setReady(true)
+    const trackZoom = () => setZoomLevel(Math.floor(a.map.getZoom()))
+    a.map.on('zoomend', trackZoom)
+    a.onReady = () => {
+      trackZoom()
+      setReady(true)
+    }
     a.onFail = () => setFatal(true)
     return () => a.destroy()
   }, [db])
@@ -392,8 +406,8 @@ function App({ db }: { db: Store }) {
     if (!a) return
     a.onPick = pickAt
     a.onShape = area
-    if (ready) a.update(sel, view, layers, multi)
-  }, [sel, view, layers, ready, tool, back, multi])
+    if (ready) a.update(sel, view, layers, palette)
+  }, [sel, view, layers, ready, tool, back, palette])
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.key === 'Escape') {
@@ -624,14 +638,40 @@ function App({ db }: { db: Store }) {
             </button>
           ))}
         </nav>
-        <button
-          className="sourceBtn"
-          title="Đổi cách tô màu tuyến"
-          aria-pressed={multi}
-          onClick={() => colorMode(!multi)}
-        >
-          <i className={multi ? 'palette' : 'swatch'} /> <span>{multi ? 'Màu theo tuyến' : 'Một màu'}</span>
-        </button>
+        <div data-menu className="colorPicker">
+          <button
+            className="sourceBtn"
+            aria-label={'Màu bản đồ · ' + colors[palette][0]}
+            aria-expanded={popup === 'colors'}
+            onClick={() => trigger('colors')}
+          >
+            <i className={palette === 'auto' ? 'autoMark' : multi ? 'palette' : 'swatch'} />{' '}
+            <span>{colors[palette][0]}</span>
+            <ChevronDown size={16} />
+          </button>
+          {popup === 'colors' && (
+            <div className="drop colorDrop" role="group" aria-label="Màu bản đồ">
+              {(Object.keys(colors) as ColorMode[]).map((c) => (
+                <button
+                  key={c}
+                  aria-pressed={palette === c}
+                  data-color={c}
+                  onClick={() => {
+                    colorMode(c)
+                    setPopup('')
+                  }}
+                >
+                  <i className={c === 'auto' ? 'autoMark' : c === 'routes' ? 'palette' : 'swatch'} />
+                  <span>
+                    {colors[c][0]}
+                    <small>{colors[c][1]}</small>
+                  </span>
+                  {palette === c && <Check size={15} />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </header>
       <main>
         <section className="mapbox" aria-label="Bản đồ tương tác">
@@ -792,10 +832,16 @@ function App({ db }: { db: Store }) {
                     wards: 'Ranh phường, xã',
                     roads: 'Đường giao thông',
                     labels: 'Tên địa danh',
+                    ...(!route ? { parallel: 'Tách tuyến song song' } : {}),
                   }).map(([k, v]) => (
                     <button
                       key={k}
                       disabled={
+                        (k === 'parallel' &&
+                          (!multi ||
+                            !layers.network ||
+                            (layers.volume && (!scope || tab === 'tickets')) ||
+                            ((mode === 'wards' || isRoad) && !scope))) ||
                         (k === 'volume' && (!!route || !!view.metro)) ||
                         ((k === 'network' || k === 'stops') && !!view.metro && !sel.station) ||
                         (k === 'stops' && isRoad && !scope) ||
@@ -917,12 +963,38 @@ function App({ db }: { db: Store }) {
               </>
             ) : (
               <>
-                {layers.network && (
-                  <span>
-                    <i className={multi ? 'palette' : 'swatch'} />
-                    Mạng tuyến
-                  </span>
-                )}
+                {layers.network &&
+                  (palette === 'auto' && overview && !(isRoad && !scope) && !(mode === 'wards' && !scope) ? (
+                    <>
+                      <span>
+                        <i className="swatch localLine" />
+                        1–2 tuyến buýt
+                      </span>
+                      <span>
+                        <i className="swatch trunkLine" />
+                        Từ 3 tuyến
+                      </span>
+                      {view.visible.some((r) => r.code === 'SWB1') && (
+                        <span>
+                          <i className="swatch riverLine" />
+                          Buýt sông
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        <i className={multi ? 'palette' : 'swatch'} />
+                        Mạng tuyến
+                      </span>
+                      {palette === 'auto' && layers.parallel && !overview && zoomLevel < 18 && (
+                        <span title="Phóng gần hơn để tách các tuyến trên đoạn này">
+                          <i className="swatch trunkLine" />
+                          Đoạn gộp
+                        </span>
+                      )}
+                    </>
+                  ))}
                 {isRoad && (
                   <span>
                     <i className="swatch axisColor" />

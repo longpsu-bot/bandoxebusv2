@@ -30,9 +30,13 @@ const icons: Record<StopKind, string> = {
   ),
   metro: tile('#2453ae', `<path d="M7 23V9h4.5L16 16.6 20.5 9H25v14h-4.1v-8.5L16 22l-4.9-7.5V23z"/>`, '8'),
   terminal: tile(
-    '#b4520e',
-    `<path d="M5.5 12.6V10L16 5.8 26.5 10v2.6zM7 14h18v10h-3v-7.5h-4.5V24h-3v-7.5H10V24H7zM5.5 24h21v1.8h-21z"/>`,
-    '5',
+    '#c05216',
+    `<path d="M4.5 11.4V8L16 5.5 27.5 8v3.4H25v-1L16 8.5l-9 1.9v1z"/>
+     <rect x="7" y="12" width="18" height="12" rx="3.5"/>
+     <path d="M9 22h3.5v4H9zm10.5 0H23v4h-3.5z"/>
+     <g fill="#c05216"><rect x="9.2" y="14" width="13.6" height="4.5" rx="1.1"/>
+     <circle cx="11.1" cy="21.2" r="1.4"/><circle cx="20.9" cy="21.2" r="1.4"/></g>`,
+    '8',
   ),
   ferry: tile(
     '#056e99',
