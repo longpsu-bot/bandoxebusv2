@@ -1,0 +1,668 @@
+import maplibregl, { Map as GL, GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import {
+  TerraDraw,
+  TerraDrawCircleMode,
+  TerraDrawRectangleMode,
+  TerraDrawPolygonMode,
+  TerraDrawSelectMode,
+} from 'terra-draw'
+import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
+import {
+  Store,
+  Selection,
+  View,
+  Visibility,
+  XY,
+  bounds,
+  fc,
+  ft,
+  line,
+  pt,
+  num,
+  nameOf,
+  Scope,
+  dailyAverage,
+  formatDaily,
+  levels,
+} from './model'
+import type { Geometry, FeatureCollection } from 'geojson'
+export type Pick = { kind: string; id: any }
+const family = ['Arial']
+const roadGray = '#aebcc1'
+const round = { 'line-cap': 'round', 'line-join': 'round' }
+const txt = { 'text-font': family, 'text-field': ['get', 'n'], 'text-size': 12, 'text-padding': 7 }
+const halo = { 'text-color': '#465b62', 'text-halo-color': '#f9faf8', 'text-halo-width': 1.7 }
+const zoom = (...values: any[]) => ['interpolate', ['linear'], ['zoom'], ...values]
+const laneWidth = zoom(7, 0.7, 10, 1.8, 12, 2.8, 16, 5.4)
+
+export const HOME: XY = [106.699, 10.803]
+export type Drawing = 'polygon' | 'circle' | 'rectangle' | 'edit' | ''
+export class Atlas {
+  map: GL
+  ready = false
+  draw?: TerraDraw
+  tool: Drawing = ''
+  session?: Selection
+  lastView?: View
+  lastStops?: Scope | string
+  lastVolume?: Scope | string
+  loadedLayers = false
+  previousLabels = ''
+  previousCodes = ''
+  firstLoad = true
+  floating = false
+  pointer = ''
+  tooltip = document.createElement('div')
+  onPick: (v: Pick[]) => void = () => {}
+  onShape: (g: Geometry) => void = () => {}
+  onReady: () => void = () => {}
+  onFail: () => void = () => {}
+  resize: ResizeObserver
+  constructor(
+    el: HTMLDivElement,
+    public store: Store,
+  ) {
+    this.map = new GL({
+      container: el,
+      style: {
+        version: 8,
+        sources: {},
+        layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#f1f2ed' } }],
+      },
+      center: HOME,
+      zoom: el.offsetWidth < 600 ? 10.45 : 10.85,
+      minZoom: 6.5,
+      maxZoom: 18,
+      pitchWithRotate: false,
+      dragRotate: false,
+      attributionControl: false,
+      fadeDuration: 90,
+      renderWorldCopies: false,
+      canvasContextAttributes: { antialias: true },
+    })
+    const m = this.map
+    m.touchZoomRotate.disableRotation()
+    this.tooltip.className = 'tooltip'
+    this.tooltip.hidden = true
+    el.appendChild(this.tooltip)
+    this.resize = new ResizeObserver(() => {
+      m.resize()
+    })
+    this.resize.observe(el)
+    m.on('load', () => {
+      this.setup().catch((e) => {
+        console.error(e)
+        this.onFail()
+      })
+    })
+    m.on('error', (e) => {
+      console.error(e.error)
+    })
+    m.on('zoomend', () => this.details())
+    m.on('click', (e) => {
+      if (this.tool || this.floating) return
+      const hit = this.hit(e.point, 5)
+      if (hit[0]?.kind === 'cluster') {
+        const c = hit[0].id
+        m.easeTo({ center: c.xy, zoom: Math.max(m.getZoom() + 1.5, c.zoom), duration: 430 })
+      } else this.onPick(hit)
+      this.hideTip()
+    })
+    m.on('mousemove', (e) => {
+      if (!this.ready || this.tool || m.isMoving()) return
+      const a = this.hit(e.point, 3),
+        v = a[0]
+      if (!v) {
+        this.hideTip()
+        return
+      }
+      let text = ''
+      if (v.kind === 'stop') {
+        const s = store.s.get(v.id)!
+        text = s.name + ' · ' + s.routes.length + ' mã tuyến'
+      }
+      if (v.kind === 'ticket') {
+        const t = store.t[v.id]
+        text = t.name + ' · ' + formatDaily(t.total) + ' vé/ngày'
+      }
+      if (v.kind === 'route')
+        text =
+          'Tuyến ' +
+          a
+            .map((x) => x.id)
+            .slice(0, 6)
+            .join(', ') +
+          (a.length > 6 ? '…' : '')
+      if (v.kind === 'ward') text = nameOf(store.w.get(v.id)!)
+      if (v.kind === 'cluster') text = v.id.label + ' · Bấm để phóng to'
+      if (v.kind === 'road') text = store.roads.find((x) => x.id === v.id)?.name || ''
+      m.getCanvas().style.cursor = 'pointer'
+      this.tooltip.hidden = false
+      this.tooltip.textContent = text
+      this.tooltip.style.left =
+        Math.max(4, Math.min(e.point.x + 12, el.offsetWidth - this.tooltip.offsetWidth - 8)) + 'px'
+      this.tooltip.style.top = Math.max(4, e.point.y - this.tooltip.offsetHeight - 10) + 'px'
+      if (v.kind === 'ward' && this.pointer !== v.id) {
+        this.pointer = v.id
+        m.setFilter('wardHover', ['==', ['get', 'key'], v.id])
+      }
+    })
+    m.on('movestart', () => this.hideTip())
+    m.getCanvas().addEventListener('mouseleave', () => this.hideTip())
+  }
+  details() {
+    if (this.loadedLayers || !this.ready || this.map.getZoom() < 12.5) return
+    this.loadedLayers = true
+    this.data('local', location.origin + '/data/local.json')
+  }
+  hideTip() {
+    this.tooltip.hidden = true
+    if (!this.tool) this.map.getCanvas().style.cursor = ''
+    if (this.pointer) {
+      this.pointer = ''
+      this.map.setFilter('wardHover', ['==', ['get', 'key'], ''])
+    }
+  }
+  hit(p: maplibregl.Point, n: number): Pick[] {
+    if (!this.ready) return []
+    const { mode, scope } = this.session || {}
+    const layers =
+      mode === 'wards' && !scope && !this.session?.route
+        ? ['wardsFill']
+        : mode === 'roads' && !scope && !this.session?.route
+          ? ['axis']
+          : [
+              'marker',
+              'ticketCluster',
+              'stopCluster',
+              'tickets',
+              'stops',
+              'badge',
+              'activeLine',
+              'network',
+              ...(mode === 'wards' && !this.session?.route ? ['wardsFill'] : []),
+            ]
+    const items = this.map.queryRenderedFeatures(
+      [
+        [p.x - n, p.y - n],
+        [p.x + n, p.y + n],
+      ],
+      { layers },
+    )
+    for (const key of layers) {
+      const a = items.filter((it) => it.layer.id === key)
+      if (a.length) {
+        if (key.endsWith('Cluster')) {
+          const t = key === 'ticketCluster',
+            p = a[0].properties
+          return [
+            {
+              kind: 'cluster',
+              id: {
+                xy: (a[0].geometry as any).coordinates,
+                zoom: t ? 10 : 11,
+                label: num(p.point_count) + (t ? ' vị trí · ' + num(p.total, 1) + ' vé/ngày' : ' điểm dừng'),
+              },
+            },
+          ]
+        }
+        const kind =
+          key === 'wardsFill'
+            ? 'ward'
+            : key === 'axis'
+              ? 'road'
+              : key === 'stops'
+                ? 'stop'
+                : key === 'tickets'
+                  ? 'ticket'
+                  : key === 'marker'
+                    ? a[0].properties.kind
+                    : 'route'
+        return Array.from(new Set(a.map((i) => i.properties.key))).map((id) => ({ kind, id }))
+      }
+    }
+    return []
+  }
+  data(key: string, value: string | FeatureCollection) {
+    ;(this.map.getSource(key) as GeoJSONSource).setData(value)
+  }
+  async setup() {
+    const m = this.map,
+      d = this.store.data
+    const add = (id: string, type: string, source: string, paint: any, layout: any = {}, extra: any = {}) =>
+      m.addLayer({ id, type, source, paint, layout, ...extra } as any)
+    const source = (id: string, data: string | FeatureCollection = fc([]), opts: any = {}) =>
+      m.addSource(id, { type: 'geojson', data, ...opts })
+    source('terrain', location.origin + '/data/terrain.json', { maxzoom: 14 })
+    source('street', location.origin + '/data/roads.json', { maxzoom: 15 })
+    source('local', fc([]), { maxzoom: 15 })
+    source('wards', fc(d.wards.map((w) => ft(w.geometry, { key: w.id }))))
+    source('labels', fc(d.wards.map((w) => ft(pt(w.center!), { n: w.name }))))
+    source('city', fc([ft(await fetch('/data/city.json').then((r) => r.json()))]))
+    const routeFc = fc(
+      d.routes.flatMap((r) =>
+        r.variants.map((v) => ft(line(v.coords), { key: r.code, n: r.code, v: v.key, out: v.out })),
+      ),
+    )
+    source('lines', routeFc, { tolerance: 0.23 })
+    const badges = d.routes.map((r, i) => {
+      const c = r.variants[0].coords
+      return ft(pt(c[Math.floor(c.length * (0.12 + ((i * 37) % 76) / 100))]), { key: r.code, n: r.code })
+    })
+    source('pills', fc(badges))
+    for (const id of ['scope', 'focus', 'axes', 'pin', 'outside']) source(id)
+    source('stop', fc([]), { cluster: true, clusterMaxZoom: 10, clusterRadius: 17 })
+    source('volume', fc([]), {
+      cluster: true,
+      clusterMaxZoom: 9,
+      clusterRadius: 19,
+      clusterProperties: { total: ['+', ['get', 'v']] },
+    })
+    add('zone', 'fill', 'city', { 'fill-color': '#e9eee9' })
+    add('terrain', 'fill', 'terrain', { 'fill-color': ['match', ['get', 'kind'], 'park', '#cfe4cf', '#acd7e7'] })
+    add(
+      'substreet',
+      'line',
+      'local',
+      { 'line-width': zoom(12, 0.45, 16, 3.7, 18, 7), 'line-color': '#fff', 'line-opacity': 0.85 },
+      round,
+      { minzoom: 12 },
+    )
+    add(
+      'streetEdge',
+      'line',
+      'street',
+      { 'line-width': zoom(10, 1, 13, 3, 17, 12), 'line-color': '#dae0d9' },
+      round,
+      { minzoom: 11 },
+    )
+    add(
+      'street',
+      'line',
+      'street',
+      { 'line-width': zoom(8, 0.3, 11, 1.05, 14, 3.1, 17, 11), 'line-color': '#fff', 'line-opacity': 0.96 },
+      round,
+    )
+    add(
+      'principal',
+      'line',
+      'street',
+      { 'line-color': '#fffdf6', 'line-width': zoom(8, 0.6, 11, 2.3, 14, 4.9, 17, 13) },
+      round,
+      { filter: ['<=', ['get', 'rank'], 2] },
+    )
+    add('wardsFill', 'fill', 'wards', { 'fill-color': '#127f76', 'fill-opacity': 0.001 })
+    add(
+      'wardHover',
+      'fill',
+      'wards',
+      { 'fill-color': '#008979', 'fill-opacity': 0.12 },
+      {},
+      { filter: ['==', ['get', 'key'], ''] },
+    )
+    add('wardsBorder', 'line', 'wards', {
+      'line-width': 1.05,
+      'line-color': '#81948d',
+      'line-opacity': 0.68,
+      'line-dasharray': [3, 3],
+    })
+    add('city', 'line', 'city', { 'line-width': 2, 'line-color': '#53766f', 'line-opacity': 0.85 })
+    add('scopeBg', 'fill', 'scope', { 'fill-color': '#04b698', 'fill-opacity': 0.08 })
+    add(
+      'network',
+      'line',
+      'lines',
+      { 'line-width': laneWidth, 'line-color': '#008778', 'line-opacity': 0.62 },
+      round,
+    )
+    add('axisEdge', 'line', 'axes', { 'line-color': 'white', 'line-width': 8 }, round)
+    add('axis', 'line', 'axes', { 'line-color': '#255eaa', 'line-width': 4.4 }, round)
+    add(
+      'activeHalo',
+      'line',
+      'focus',
+      { 'line-width': zoom(8, 4, 13, 7, 17, 10), 'line-color': '#ffffff', 'line-opacity': 0.9 },
+      round,
+    )
+    add(
+      'activeLine',
+      'line',
+      'focus',
+      { 'line-width': zoom(8, 2, 13, 4.3, 17, 7), 'line-color': ['case', ['get', 'out'], '#007e72', '#d46020'] },
+      round,
+    )
+    add(
+      'arrows',
+      'symbol',
+      'focus',
+      { 'text-color': 'white' },
+      {
+        'text-field': '➜',
+        'symbol-placement': 'line',
+        'symbol-spacing': 103,
+        'text-size': 13,
+        'text-keep-upright': false,
+        'text-font': family,
+        'text-allow-overlap': true,
+      },
+      { minzoom: 11 },
+    )
+    add('mask', 'fill', 'outside', { 'fill-color': '#f2f5f4', 'fill-opacity': 0.73 })
+    add(
+      'scopeLine',
+      'line',
+      'scope',
+      { 'line-color': '#165b88', 'line-width': 2.5, 'line-dasharray': [4, 1.8] },
+      round,
+    )
+    add('stopHalo', 'circle', 'stop', {
+      'circle-color': '#fff',
+      'circle-radius': zoom(9, 2.5, 12, 4, 15, 6),
+      'circle-stroke-width': 1,
+      'circle-stroke-color': '#357c91',
+    })
+    add('stops', 'circle', 'stop', { 'circle-color': '#12667a', 'circle-radius': zoom(9, 1.6, 12, 2.7, 15, 4) })
+    add('tickets', 'circle', 'volume', {
+      'circle-color': [
+        'step',
+        ['get', 'v'],
+        '#e1ac38',
+        levels[0],
+        '#f18332',
+        levels[1],
+        '#e64e26',
+        levels[2],
+        '#ac2436',
+      ],
+      'circle-stroke-color': 'white',
+      'circle-stroke-width': 1,
+      'circle-opacity': 0.88,
+      'circle-radius': zoom(
+        8,
+        ['interpolate', ['linear'], ['get', 'v'], 0, 1, 500, 4],
+        13,
+        ['interpolate', ['linear'], ['get', 'v'], 0, 3.3, 330, 10, 1650, 18],
+        17,
+        ['interpolate', ['linear'], ['get', 'v'], 0, 6, 330, 16, 1650, 28],
+      ),
+    })
+    for (const id of ['stops', 'stopHalo', 'tickets']) m.setFilter(id, ['!', ['has', 'point_count']])
+    for (const [prefix, src, color] of [
+      ['ticket', 'volume', '#a64325'],
+      ['stop', 'stop', '#176776'],
+    ]) {
+      const filter = ['has', 'point_count']
+      add(
+        prefix + 'Cluster',
+        'circle',
+        src,
+        {
+          'circle-color': color,
+          'circle-radius': ['step', ['get', 'point_count'], 10.5, 10, 13, 100, 17],
+          'circle-stroke-width': 1.5,
+          'circle-stroke-color': '#fff',
+        },
+        {},
+        { filter },
+      )
+      add(
+        prefix + 'Number',
+        'symbol',
+        src,
+        { 'text-color': '#fff' },
+        {
+          'text-field': ['get', 'point_count_abbreviated'],
+          'text-font': ['Arial Bold'],
+          'text-size': 10.5,
+          'text-allow-overlap': true,
+        },
+        { filter },
+      )
+    }
+    add(
+      'roadNames',
+      'symbol',
+      'street',
+      { 'text-color': '#6e7981', 'text-halo-width': 1.6, 'text-halo-color': '#fff' },
+      { ...txt, 'symbol-placement': 'line', 'symbol-spacing': 360, 'text-size': 11 },
+      { minzoom: 12 },
+    )
+    add('wardNames', 'symbol', 'labels', halo, {
+      ...txt,
+      'text-font': ['Arial Bold'],
+      'text-size': zoom(8, 11.5, 12, 13.7, 16, 16),
+      'text-padding': 10,
+    })
+    const canvas = document.createElement('canvas')
+    canvas.width = 80
+    canvas.height = 42
+    const ctx = canvas.getContext('2d')!
+    ctx.beginPath()
+    ctx.roundRect(2, 2, 76, 38, 9)
+    ctx.fillStyle = '#ffFFff'
+    ctx.fill()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = '#6aaaa0'
+    ctx.stroke()
+    m.addImage('plate', ctx.getImageData(0, 0, 80, 42), {
+      pixelRatio: 2,
+      stretchX: [[14, 66]],
+      stretchY: [[12, 30]],
+    })
+    add(
+      'badge',
+      'symbol',
+      'pills',
+      { 'text-color': '#00655d' },
+      {
+        ...txt,
+        'text-font': ['Arial Bold'],
+        'text-padding': 18,
+        'icon-padding': 23,
+        'text-size': 11.5,
+        'icon-image': 'plate',
+        'icon-text-fit': 'both',
+        'icon-text-fit-padding': [4, 6, 4, 6],
+      },
+      { minzoom: 9.4 },
+    )
+    add(
+      'stopNames',
+      'symbol',
+      'stop',
+      halo,
+      { ...txt, 'text-anchor': 'top', 'text-offset': [0, 0.9], 'text-size': 11.5 },
+      { minzoom: 14 },
+    )
+    add('markerGlow', 'circle', 'pin', { 'circle-radius': 17, 'circle-color': '#1559aa', 'circle-opacity': 0.2 })
+    add('marker', 'circle', 'pin', {
+      'circle-radius': 7,
+      'circle-color': '#134b9b',
+      'circle-stroke-color': 'white',
+      'circle-stroke-width': 3,
+    })
+    const flags = {
+      feature: { draggable: true, coordinates: { draggable: true, midpoints: true, deletable: true } },
+    }
+    const styles = {
+      fillColor: '#00a891' as const,
+      fillOpacity: 0.12,
+      outlineColor: '#1666af' as const,
+      outlineWidth: 2,
+    }
+    this.draw = new TerraDraw({
+      adapter: new TerraDrawMapLibreGLAdapter({ map: m }),
+      modes: [
+        new TerraDrawPolygonMode({ styles }),
+        new TerraDrawRectangleMode({ styles, drawInteraction: 'click-move-or-drag' }),
+        new TerraDrawCircleMode({ styles, drawInteraction: 'click-move-or-drag', segments: 80 }),
+        new TerraDrawSelectMode({ flags: { polygon: flags, rectangle: flags, circle: flags } }),
+      ],
+    })
+    this.draw.start()
+    this.draw.on('finish', (id) => {
+      if (!this.tool || this.tool === 'edit') return
+      const f = this.draw!.getSnapshotFeature(id)
+      if (!f) return
+      this.floating = true
+      setTimeout(() => {
+        this.floating = false
+      }, 350)
+      setTimeout(() => this.onShape(f.geometry as Geometry), 0)
+    })
+    this.ready = true
+    this.details()
+    this.onReady()
+  }
+  toolChange(mode: Drawing, scope?: Scope) {
+    if (!this.draw) return
+    this.draw.setMode('static')
+    this.draw.clear()
+    this.tool = mode
+    this.hideTip()
+    if (mode === 'edit' && scope) {
+      const id = this.draw.getFeatureId()
+      const result = this.draw.addFeatures([
+        {
+          type: 'Feature',
+          id,
+          geometry: structuredClone(scope.geometry) as any,
+          properties: { mode: 'polygon' },
+        },
+      ])
+      if (result[0].valid) {
+        this.draw.setMode('select')
+        this.draw.selectFeature(id)
+      } else console.error('Vùng không hợp lệ', result[0])
+    } else if (mode) this.draw.setMode(mode)
+    if (mode) this.map.getCanvas().style.cursor = 'crosshair'
+  }
+  applyEdit() {
+    const f = this.draw?.getSnapshot().find((x) => x.geometry.type === 'Polygon')
+    if (f) this.onShape(f.geometry as Geometry)
+  }
+  show(key: string, v: boolean) {
+    this.map.setLayoutProperty(key, 'visibility', v ? 'visible' : 'none')
+  }
+  update(sel: Selection, view: View, layers: Visibility) {
+    if (!this.ready) return
+    const m = this.map,
+      { mode, scope, route } = sel,
+      { variants } = view
+    const before = this.session
+    const same = view === this.lastView
+    this.session = sel
+    this.lastView = view
+    const wardMode = mode === 'wards' && !scope && !route
+    const roadMode = mode === 'roads' && !route
+    const showV = layers.volume && !route
+    const showS = layers.stops && (!roadMode || !!scope)
+    const showRoutes = layers.network
+    const soft = wardMode || showV || roadMode || !!route
+    this.show('network', showRoutes)
+    m.setPaintProperty('network', 'line-color', soft && (!scope || roadMode) ? '#5c8f95' : '#008475')
+    m.setPaintProperty('network', 'line-opacity', route ? 0.11 : scope && !roadMode ? 0.68 : soft ? 0.36 : 0.63)
+    const codes = view.visible.map((r) => r.code)
+    const key = JSON.stringify([!!route, codes])
+    if (this.previousCodes !== key) {
+      this.previousCodes = key
+      const f: any =
+        route || codes.length === this.store.data.routes.length
+          ? null
+          : ['in', ['get', 'key'], ['literal', codes]]
+      m.setFilter('network', f)
+      m.setFilter('badge', f)
+    }
+    if (!same) {
+      this.data('focus', fc(variants.map((v) => ft(line(v.coords), { key: route?.code, out: v.out }))))
+      this.data(
+        'axes',
+        fc((roadMode ? (scope ? [scope] : this.store.mainRoads) : []).map((a) => ft(a.geometry, { key: a.id }))),
+      )
+      this.data('scope', fc(scope && !roadMode ? [ft(scope.geometry)] : []))
+      const mask: Geometry = {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [93, 0],
+            [93, 32],
+            [125, 32],
+            [125, 0],
+            [93, 0],
+          ],
+        ],
+      }
+      if (scope && !roadMode) {
+        const g = scope.geometry
+        if (g.type === 'Polygon') mask.coordinates.push(g.coordinates[0])
+        else if (g.type === 'MultiPolygon') mask.coordinates.push(...g.coordinates.map((p) => p[0]))
+      }
+      this.data('outside', fc(mask.coordinates.length > 1 ? [ft(mask)] : []))
+    }
+    const stopKey = route ? variants[0].key : scope || 'all'
+    if (showS && this.lastStops !== stopKey) {
+      this.lastStops = stopKey
+      this.data('stop', fc([...new Set(view.stops)].map((s) => ft(pt(s.xy), { n: s.name, key: s.id }))))
+    }
+    if (showV && this.lastVolume !== (scope || 'all')) {
+      this.lastVolume = scope || 'all'
+      this.data(
+        'volume',
+        fc(view.tickets.map((t) => ft(pt(t.xy), { key: t.id, n: t.name, v: dailyAverage(t.total) }))),
+      )
+    }
+    this.show('mask', !this.tool)
+    this.show('scopeBg', !this.tool)
+    this.show('scopeLine', !this.tool)
+    this.show('wardsBorder', layers.wards || wardMode)
+    this.show('wardNames', layers.labels)
+    this.show('roadNames', layers.labels && layers.roads)
+    this.show('badge', showRoutes && !soft && layers.labels)
+    for (const l of ['substreet', 'streetEdge', 'street', 'principal']) this.show(l, layers.roads)
+    for (const l of ['ticketCluster', 'ticketNumber', 'tickets']) this.show(l, showV)
+    for (const l of ['stopCluster', 'stopNumber', 'stopHalo', 'stops', 'stopNames'])
+      this.show(l, showS && (l !== 'stopNames' || layers.labels))
+    if (route && (route !== before?.route || sel.dir !== before?.dir))
+      this.fit({ type: 'MultiLineString', coordinates: variants.map((v) => v.coords) })
+    else if (scope && scope !== before?.scope && mode !== 'area') this.fit(scope.geometry)
+    else if (mode !== before?.mode && !scope && !route && !this.firstLoad) this.home()
+    this.firstLoad = false
+  }
+  pin(item?: Pick, fly = false) {
+    if (!this.ready) return
+    const xy =
+      item?.kind === 'ticket'
+        ? this.store.t[item.id]?.xy
+        : item?.kind === 'stop'
+          ? this.store.s.get(item.id)?.xy
+          : null
+    this.data('pin', fc(xy ? [ft(pt(xy), { key: item!.id, kind: item!.kind })] : []))
+    if (xy && fly) this.map.easeTo({ center: xy, zoom: Math.max(15, this.map.getZoom()), duration: 490 })
+  }
+  hover(c?: string) {
+    if (!this.ready || this.session?.route) return
+    const r = c ? this.store.r.get(c) : undefined
+    this.data('focus', fc(r ? r.variants.map((v) => ft(line(v.coords), { key: c, out: true })) : []))
+  }
+  fit(g: Geometry) {
+    const small = this.map.getContainer().offsetWidth < 560
+    this.map.fitBounds(bounds(g) as LngLatBoundsLike, {
+      padding: { top: small ? 68 : 95, bottom: small ? 48 : 78, left: small ? 24 : 58, right: small ? 45 : 65 },
+      maxZoom: 15,
+      duration: 450,
+    })
+  }
+  home() {
+    this.map.easeTo({
+      center: HOME,
+      zoom: this.map.getContainer().offsetWidth < 600 ? 10.45 : 10.85,
+      duration: 480,
+    })
+  }
+  destroy() {
+    this.resize.disconnect()
+    this.draw?.stop()
+    this.map.remove()
+  }
+}

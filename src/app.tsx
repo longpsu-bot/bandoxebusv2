@@ -1,0 +1,1215 @@
+import { createRoot } from 'react-dom/client'
+import { useState, useMemo, useEffect, useRef, Fragment } from 'react'
+import {
+  Network,
+  Route as LineIcon,
+  MapPinned,
+  ChartNoAxesCombined,
+  Waypoints,
+  Database,
+  Search,
+  Layers,
+  Scan,
+  ChevronDown,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  House,
+  Plus,
+  Minus,
+  MapPin,
+  BusFront,
+  ChevronRight,
+  ChevronLeft,
+  Download,
+  FileSpreadsheet,
+  FileJson,
+  ArrowLeft,
+  X,
+  GripVertical,
+  PanelRightClose,
+  PanelRightOpen,
+  Info,
+  SquareDashed,
+  Hexagon,
+  CircleDashed,
+  Pencil,
+  Trash2,
+  Check,
+  ArrowDownUp,
+  ArrowUp,
+  ArrowDown,
+  SlidersHorizontal,
+  Ticket as TicketIcon,
+  Clock3,
+  Building2,
+  Navigation,
+  Map as MapIcon,
+  ChartColumn,
+  LoaderCircle,
+  TriangleAlert,
+  MousePointer2,
+  Focus,
+  Globe2,
+  CornerDownLeft,
+} from 'lucide-react'
+import type { Geometry } from 'geojson'
+import {
+  Store,
+  Selection,
+  Visibility,
+  Item,
+  Mode,
+  Scope,
+  View,
+  Route,
+  Ticket,
+  Stop,
+  num,
+  formatDaily,
+  dailyAverage,
+  levels,
+  sum,
+  stopCount,
+  category,
+  order,
+  norm,
+  nameOf,
+  exportView,
+} from './model'
+import { Atlas, Drawing, Pick } from './map'
+import '@fontsource/be-vietnam-pro/400.css'
+import '@fontsource/be-vietnam-pro/500.css'
+import '@fontsource/be-vietnam-pro/600.css'
+import '@fontsource/be-vietnam-pro/700.css'
+import './style.css'
+
+const root = createRoot(document.getElementById('root')!)
+const menus = [
+  ['network', 'Toàn mạng', Network],
+  ['wards', 'Địa bàn', MapPinned],
+  ['volume', 'Trạm & vé', ChartColumn],
+  ['roads', 'Trục đường', Waypoints],
+] as const
+const tools = [
+  ['polygon', 'Đa giác', Hexagon],
+  ['rectangle', 'Hình chữ nhật', SquareDashed],
+  ['circle', 'Hình tròn', CircleDashed],
+] as const
+const defaults = (mode: Mode): Selection => ({
+  mode,
+  dir: -1,
+  tab: mode === 'wards' ? 'wards' : mode === 'volume' ? 'tickets' : mode === 'roads' ? 'roads' : 'routes',
+  filter: '',
+})
+const layersFor = (s: Selection): Visibility => ({
+  wards: s.mode === 'wards',
+  labels: true,
+  roads: true,
+  network: true,
+  stops: !!s.route || s.tab === 'stops',
+  volume:
+    !s.route && (s.tab === 'tickets' || (s.mode === 'roads' && !!s.scope) || (!!s.scope && s.tab === 'routes')),
+})
+const labels: Record<string, string> = {
+  routes: 'Tuyến',
+  stops: 'Trạm',
+  tickets: 'Sản lượng',
+  wards: 'Địa bàn',
+  roads: 'Trục đường',
+}
+const symbols = { route: BusFront, stop: MapPin, ticket: TicketIcon, ward: MapPinned, road: Waypoints }
+const iconSize = 17
+const north = 'eBMS 20/12/2026'
+const period = '01/10 – 30/11/2026'
+const displayTitle = (s: Selection) =>
+  s.route
+    ? 'Tuyến ' + s.route.code
+    : s.scope
+      ? nameOf(s.scope)
+      : s.mode === 'network'
+        ? 'Toàn mạng lưới'
+        : s.mode === 'wards'
+          ? 'Phường, xã & đặc khu'
+          : s.mode === 'volume'
+            ? 'Trạm & sản lượng'
+            : 'Trục đường chính'
+const step = 40
+function App({ db }: { db: Store }) {
+  const container = useRef<HTMLDivElement>(null),
+    atlas = useRef<Atlas | null>(null),
+    query = useRef<HTMLInputElement>(null)
+  const [sel, set] = useState(defaults('network')),
+    [back, setBack] = useState<Selection[]>([])
+  const [ready, setReady] = useState(false),
+    [fatal, setFatal] = useState(false)
+  const [layers, setLayers] = useState(layersFor(sel)),
+    [popup, setPopup] = useState(''),
+    [tool, setTool] = useState<Drawing>('')
+  const [busy, setBusy] = useState(''),
+    [msg, setMsg] = useState(''),
+    timer = useRef(0),
+    seq = useRef(0)
+  const [chosen, choose] = useState<Pick>(),
+    [junction, junctionSet] = useState<Pick[]>([])
+  const [q, search] = useState(''),
+    [focus, setFocus] = useState(0),
+    [filter, find] = useState(''),
+    [page, setPage] = useState(0)
+  const [sort, sortBy] = useState(''),
+    [hidden, collapse] = useState(false),
+    [width, setWidth] = useState(0)
+  const [mobile, setMobile] = useState(false)
+  const [isBig, expand] = useState(false)
+  const { route, mode, scope, tab, dir } = sel
+  const view = useMemo(() => db.view(sel), [db, sel])
+  const results = useMemo(() => db.search(q), [q, db])
+  const notify = (t: string) => {
+    setMsg(t)
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setMsg(''), 4800)
+  }
+  const clearDetail = () => {
+    choose(undefined)
+    junctionSet([])
+    atlas.current?.pin()
+  }
+  function cancel() {
+    seq.current++
+    setTool('')
+    setBusy('')
+    atlas.current?.toolChange('')
+  }
+  function go(next: Selection, history: 'push' | 'reset' | 'stay' | 'back' = 'push') {
+    cancel()
+    clearDetail()
+    setPopup('')
+    search('')
+    find('')
+    sortBy('')
+    setPage(0)
+    collapse(false)
+    setMobile(false)
+    setBack((old) =>
+      history === 'stay'
+        ? old
+        : history === 'back'
+          ? old.slice(0, -1)
+          : history === 'reset'
+            ? []
+            : [...old.slice(-5), sel],
+    )
+    set(next)
+    setLayers(layersFor(next))
+  }
+  function home(m: Mode) {
+    go(defaults(m), 'reset')
+    atlas.current?.home()
+  }
+  function previous() {
+    const last = back.at(-1) ?? defaults(mode === 'area' ? 'network' : mode)
+    go(last, 'back')
+    if (last.scope) atlas.current?.fit(last.scope.geometry)
+    else if (!last.route) atlas.current?.home()
+  }
+  function switchTab(t: string) {
+    const next = { ...sel, tab: t, filter: '' }
+    set(next)
+    setLayers({
+      ...layers,
+      stops: t === 'stops' || !!route,
+      volume: t === 'tickets' || (!route && !!scope && t === 'routes'),
+    })
+    setPage(0)
+    find('')
+    sortBy('')
+    clearDetail()
+  }
+  function pick(v: Pick, fly = true) {
+    if (v.kind === 'route') {
+      const r = db.r.get(v.id)
+      if (r && r !== route) go({ ...sel, route: r, scope: undefined, dir: 0, tab: 'stops', filter: '' })
+      else clearDetail()
+    } else if (v.kind === 'ward' || v.kind === 'road') {
+      const w = v.kind === 'road' ? db.roads.find((a) => a.id === v.id)! : db.w.get(v.id)!
+      const m = v.kind === 'road' ? 'roads' : 'wards'
+      go({ ...defaults(m), scope: w, tab: 'routes' })
+    } else {
+      setPopup('')
+      search('')
+      junctionSet([])
+      choose(v)
+      atlas.current?.pin(v, fly)
+      setMobile(false)
+      if (v.kind === 'ticket' && !route && !scope) setLayers((l) => ({ ...l, volume: true }))
+    }
+  }
+  function pickAt(values: Pick[]) {
+    setPopup('')
+    if (!values.length) {
+      clearDetail()
+      return
+    }
+    if (values.length > 1 && values[0].kind === 'route') {
+      clearDetail()
+      junctionSet(values)
+      return
+    }
+    pick(values[0], false)
+  }
+  function changeTool(t: Drawing) {
+    clearDetail()
+    setPopup('')
+    setTool(t)
+    setMobile(false)
+    atlas.current?.toolChange(t, scope)
+  }
+  async function area(g: Geometry) {
+    const id = ++seq.current
+    setBusy('Đang tính trong vùng…')
+    try {
+      const { calculate } = await import('./spatial')
+      const s: Scope = await calculate(g, db.data)
+      if (id !== seq.current) return
+      s.geometry = g
+      s.name = 'Vùng đã chọn'
+      s.id = 'drawn'
+      s.total = sum(s.ticketIds.map((i) => db.t[i]))
+      go({ ...defaults('area'), scope: s }, mode === 'area' ? 'stay' : 'push')
+    } catch {
+      if (id === seq.current) {
+        cancel()
+        notify('Không tính được vùng này. Hãy vẽ lại một vùng khép kín, không tự cắt.')
+      }
+    }
+  }
+  useEffect(() => {
+    let a: Atlas
+    try {
+      a = new Atlas(container.current!, db)
+    } catch {
+      setFatal(true)
+      return
+    }
+    atlas.current = a
+    a.onReady = () => setReady(true)
+    a.onFail = () => setFatal(true)
+    return () => a.destroy()
+  }, [db])
+  useEffect(() => {
+    const a = atlas.current
+    if (!a) return
+    a.onPick = pickAt
+    a.onShape = area
+    if (ready) a.update(sel, view, layers)
+  }, [sel, view, layers, ready, tool, back])
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        if (tool) cancel()
+        else if (popup) {
+          setPopup('')
+          query.current?.blur()
+        } else if (chosen || junction.length) clearDetail()
+        else if (route || scope) previous()
+      }
+      if (e.key === '/' && !(e.target instanceof HTMLInputElement)) {
+        e.preventDefault()
+        query.current?.focus()
+      }
+    }
+    function outside(e: PointerEvent) {
+      if (!(e.target as HTMLElement).closest('[data-menu]')) setPopup('')
+    }
+    window.addEventListener('keydown', key)
+    window.addEventListener('pointerdown', outside)
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('pointerdown', outside)
+    }
+  })
+  const trigger = (id: string) => setPopup(popup === id ? '' : id)
+  const exportNow = async (fmt: string) => {
+    setPopup('')
+    setBusy('Đang xuất dữ liệu…')
+    try {
+      await exportView(fmt, sel, view)
+    } catch {
+      notify('Chưa xuất được tệp. Hãy thử lại.')
+    } finally {
+      setBusy('')
+    }
+  }
+  const st = chosen?.kind === 'stop' ? db.s.get(chosen.id) : undefined
+  const tk: Ticket | undefined = chosen?.kind === 'ticket' ? db.t[chosen.id] : undefined
+  const trip = route?.variants[dir]
+  const isRoad = mode === 'roads' && !route
+  const title = displayTitle(sel)
+  const sets: Record<string, any[]> = {
+    routes: view.visible,
+    stops: view.stops,
+    tickets: view.tickets,
+    wards: db.data.wards,
+    roads: db.mainRoads,
+  }
+  const tabs = route
+    ? ['stops']
+    : scope
+      ? ['routes', 'stops', 'tickets']
+      : mode === 'wards'
+        ? ['wards']
+        : mode === 'roads'
+          ? ['roads']
+          : mode === 'volume'
+            ? ['tickets', 'stops']
+            : ['routes', 'stops', 'tickets']
+  const stats: (string | number)[][] = route
+    ? [
+        [num(trip?.km || 0, 3), 'km theo eBMS'],
+        [view.stops.length, 'Điểm dừng'],
+        [trip?.wards?.length || 0, 'Địa bàn'],
+      ]
+    : !scope && mode === 'wards'
+      ? [
+          [113, 'Phường'],
+          [54, 'Xã'],
+          [1, 'Đặc khu'],
+        ]
+      : !scope && isRoad
+        ? [
+            [30, 'Trục đường'],
+            [931, 'Vị trí vé'],
+            [17, 'Cần rà soát'],
+          ]
+        : isRoad
+          ? [
+              [scope!.count!, 'Tuyến gộp'],
+              [view.tickets.length, 'Vị trí vé'],
+              [formatDaily(view.total), 'Lượt vé/ngày'],
+            ]
+          : [
+              [view.routes.length, 'Mã tuyến'],
+              ...(scope ? [[view.served.length, 'Có trạm']] : []),
+              [num(view.stops.length), 'Điểm dừng'],
+              [formatDaily(view.total), 'Lượt vé/ngày'],
+            ]
+  const table = useMemo(() => {
+    let a = sets[tab].map((v, i) => {
+      const id = v.code || v.id
+      if (tab === 'routes') {
+        const r: Route = v
+        const details = scope
+          ? num(scope.km[id], 2) +
+            ' km' +
+            (isRoad ? ' dọc trục' : view.serving.has(id) ? ' · Có trạm' : ' · Chỉ đi qua')
+          : category(r)
+        const count = scope
+          ? isRoad
+            ? scope.km[id]
+            : view.stops.filter((s) => s.routes.includes(r.code)).length
+          : stopCount(r)
+        return { id, k: 'route', code: r.code, title: r.name, sub: details, value: count, extra: r.org, x: i }
+      }
+      if (tab === 'stops') {
+        const s: Stop = v
+        return {
+          id,
+          k: 'stop',
+          code: '',
+          title: s.name,
+          sub: [s.street, db.ward(s.ward)].filter(Boolean).join(' · '),
+          value: s.routes.length,
+          extra: s.ref + ' ' + s.routes.join(' '),
+          x: i,
+        }
+      }
+      if (tab === 'tickets') {
+        const t: Ticket = v
+        return {
+          id,
+          k: 'ticket',
+          code: '',
+          title: t.name,
+          sub: db.ward(t.ward) + ' · ' + Object.keys(t.parts).length + ' mã tuyến',
+          value: t.total,
+          extra: '',
+          x: i,
+        }
+      }
+      const a: Scope = v
+      return {
+        id,
+        k: tab === 'wards' ? 'ward' : 'road',
+        code: '',
+        title: nameOf(a),
+        sub:
+          (tab === 'wards' ? num(a.stopIds!.length) + ' điểm dừng' : num(a.ticketIds.length) + ' vị trí') +
+          ' · ' +
+          formatDaily(a.total) +
+          ' vé/ngày',
+        value: a.count ?? Object.keys(a.km).length,
+        extra: a.id,
+        x: i,
+      }
+    })
+    if (filter) a = a.filter((r) => norm([r.code, r.title, r.sub, r.extra].join(' ')).includes(norm(filter)))
+    const s = sort || (tab === 'tickets' ? '-value' : '')
+    if (s)
+      a.sort(
+        (x, y) =>
+          (s.includes('value') ? x.value - y.value : order(x.code || x.title, y.code || y.title)) *
+          (s[0] === '-' ? -1 : 1),
+      )
+    return a
+  }, [sel, view, filter, sort])
+  const pageCount = Math.ceil(table.length / step)
+  const sortOn = (k: string) => {
+    sortBy(sort === k ? '-' + k : sort === '-' + k ? k : k === 'value' ? '-value' : k)
+    setPage(0)
+  }
+  const sortIcon = (k: string) => {
+    const s = sort || (tab === 'tickets' ? '-value' : '')
+    return s === k ? <ArrowUp /> : s === '-' + k ? <ArrowDown /> : <ArrowDownUp />
+  }
+  const cut = table.slice(page * step, page * step + step)
+  const maxTotal = Math.max(1, ...view.tickets.map((t) => t.total))
+  const selectResult = (item: Item) => {
+    query.current?.blur()
+    pick(item)
+  }
+  function resizeStart(e: React.PointerEvent) {
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    function move(e: Event) {
+      setWidth(Math.min(innerWidth * 0.55, Math.max(356, innerWidth - (e as PointerEvent).clientX)))
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('lostpointercapture', () => el.removeEventListener('pointermove', move), { once: true })
+  }
+  const tip = (code: string) => {
+    if (code) atlas.current?.hover(code)
+  }
+  return (
+    <div
+      className={'app' + (hidden ? ' collapsed' : '') + (isBig ? ' expanded' : '') + (mobile ? ' mobile' : '')}
+      style={width ? ({ '--panel': width + 'px' } as any) : undefined}
+    >
+      <header>
+        <button className="brand" onClick={() => home('network')}>
+          <img src="/bus.svg" alt="" />
+          Buýt TP.HCM
+        </button>
+        <nav>
+          {menus.map(([key, text, Icon]) => (
+            <button key={key} className={mode === key ? 'active' : ''} onClick={() => home(key)}>
+              <Icon />
+              {text}
+            </button>
+          ))}
+        </nav>
+        <button className="sourceBtn" onClick={() => setPopup('info')} data-menu>
+          <Database /> <span>Nguồn dữ liệu</span>
+        </button>
+      </header>
+      <main>
+        <section className="mapbox" aria-label="Bản đồ tương tác">
+          <div ref={container} className="mapHost" />
+          {fatal ? (
+            <div className="fatal">
+              <TriangleAlert /> Không mở được bản đồ. Hãy kiểm tra WebGL trên Chrome hoặc Edge.
+            </div>
+          ) : (
+            !ready && (
+              <div className="loading">
+                <LoaderCircle /> Đang dựng bản đồ…
+              </div>
+            )
+          )}
+          <div className="toolbar">
+            <div className="search floating" data-menu>
+              <Search />
+              <input
+                aria-label="Tìm tuyến, trạm, địa bàn, trục đường"
+                placeholder="Tìm tuyến, trạm, phường xã, trục đường…"
+                ref={query}
+                value={q}
+                onFocus={() => setPopup('search')}
+                onChange={(e) => {
+                  search(e.target.value)
+                  setPopup('search')
+                  setFocus(0)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && results[focus]) selectResult(results[focus])
+                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    const n = Math.max(0, Math.min(results.length - 1, focus + (e.key === 'ArrowDown' ? 1 : -1)))
+                    setFocus(n)
+                    document.getElementById('result' + n)?.scrollIntoView({ block: 'nearest' })
+                  }
+                }}
+              />
+              {q ? (
+                <button
+                  aria-label="Xóa tìm kiếm"
+                  onClick={() => {
+                    search('')
+                    query.current?.focus()
+                  }}
+                >
+                  <X />
+                </button>
+              ) : (
+                <kbd>/</kbd>
+              )}
+              {popup === 'search' && (
+                <div className="drop results">
+                  {!q ? (
+                    <>
+                      <label>Tra cứu nhanh</label>
+                      {['61-3', 'Bến Thành', 'Thủ Dầu Một', 'Điện Biên Phủ'].map((x) => (
+                        <button
+                          key={x}
+                          onClick={() => {
+                            search(x)
+                            setFocus(0)
+                            query.current?.focus()
+                          }}
+                        >
+                          <Search />
+                          {x}
+                        </button>
+                      ))}
+                    </>
+                  ) : results.length ? (
+                    results.map((v, i) => {
+                      const I = symbols[v.kind]
+                      return (
+                        <button
+                          className={i === focus ? 'highlight' : ''}
+                          key={i}
+                          id={'result' + i}
+                          onClick={() => selectResult(v)}
+                        >
+                          <I />
+                          <span>
+                            <b>
+                              {v.kind === 'route' ? 'Tuyến ' : ''}
+                              {v.title}
+                            </b>
+                            <small>{v.subtitle}</small>
+                          </span>
+                        </button>
+                      )
+                    })
+                  ) : (
+                    <p>Không tìm thấy kết quả.</p>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="toolSlot" data-menu>
+              <button
+                className={'floating areaBtn ' + (tool || mode === 'area' ? 'enabled' : '')}
+                disabled={!ready}
+                onClick={() => trigger('draw')}
+                title="Khoanh vùng"
+              >
+                <Scan />
+                <span>Khoanh vùng</span>
+                <ChevronDown />
+              </button>
+              {popup === 'draw' && (
+                <div className="drop tools">
+                  {tools.map(([key, text, I]) => (
+                    <button key={key} onClick={() => changeTool(key)}>
+                      <I />
+                      {text}
+                    </button>
+                  ))}
+                  {mode === 'area' && (
+                    <>
+                      <button onClick={() => changeTool('edit')}>
+                        <Pencil />
+                        Sửa vùng
+                      </button>
+                      <button onClick={() => home('network')}>
+                        <Trash2 />
+                        Xóa vùng
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+            <div data-menu className="toolSlot layerSlot">
+              <button
+                className="floating layerBtn"
+                title="Lớp bản đồ"
+                aria-label="Lớp bản đồ"
+                onClick={() => trigger('layers')}
+              >
+                <Layers />
+                <span>Lớp bản đồ</span>
+              </button>
+              {popup === 'layers' && (
+                <div className="drop tools layerDrop">
+                  <label>Lớp bản đồ</label>
+                  {Object.entries({
+                    network: 'Mạng tuyến',
+                    stops: 'Điểm dừng eBMS',
+                    volume: 'Vị trí vé GoAFC',
+                    wards: 'Ranh phường, xã',
+                    roads: 'Đường giao thông',
+                    labels: 'Tên địa danh',
+                  }).map(([k, v]) => (
+                    <button
+                      key={k}
+                      disabled={
+                        (k === 'volume' && !!route) ||
+                        (k === 'stops' && isRoad && !scope) ||
+                        (k === 'wards' && mode === 'wards' && !scope)
+                      }
+                      onClick={() => setLayers({ ...layers, [k]: !layers[k as keyof Visibility] })}
+                    >
+                      {v}
+                      <i className={layers[k as keyof Visibility] ? 'checked' : ''} />
+                    </button>
+                  ))}
+                  <button onClick={() => setLayers(layersFor(sel))}>Đặt lại các lớp</button>
+                </div>
+              )}
+            </div>
+          </div>
+          {tool && (
+            <div className="drawTip floating">
+              <span>
+                {tool === 'edit'
+                  ? 'Kéo các đỉnh để sửa vùng'
+                  : tool === 'polygon'
+                    ? 'Chọn các đỉnh rồi bấm lại điểm đầu'
+                    : tool === 'circle'
+                      ? 'Chọn tâm, sau đó chọn bán kính'
+                      : 'Chọn hai góc đối diện'}
+              </span>
+              {tool === 'edit' && <button onClick={() => atlas.current?.applyEdit()}>Áp dụng</button>}
+              <button onClick={cancel} aria-label="Hủy vẽ">
+                <X />
+              </button>
+            </div>
+          )}
+          {mode === 'area' && !tool && (
+            <div className="drawTip floating">
+              <button onClick={() => changeTool('edit')}>
+                <Pencil /> Sửa vùng
+              </button>
+              <button onClick={() => home('network')}>
+                <Trash2 /> Xóa vùng
+              </button>
+            </div>
+          )}
+          {busy || msg ? <div className="toast">{busy || msg}</div> : null}
+          <div className="controls">
+            <div className="floating">
+              <button title="Phóng to" onClick={() => atlas.current?.map.zoomIn()}>
+                <Plus />
+              </button>
+              <button title="Thu nhỏ" onClick={() => atlas.current?.map.zoomOut()}>
+                <Minus />
+              </button>
+            </div>
+            <div className="floating">
+              <button title="Về trung tâm" onClick={() => atlas.current?.home()}>
+                <House />
+              </button>
+              <button
+                title="Xem toàn bộ phạm vi"
+                onClick={() => {
+                  const a = atlas.current
+                  if (!a) return
+                  if (scope) a.fit(scope.geometry)
+                  else if (route)
+                    a.fit({ type: 'MultiLineString', coordinates: view.variants.map((v) => v.coords) })
+                  else
+                    a.map.fitBounds(
+                      [
+                        [106.3, 8.56],
+                        [107.65, 11.55],
+                      ],
+                      { padding: 64 },
+                    )
+                }}
+              >
+                <Maximize2 />
+              </button>
+              <button title="Đặc khu Côn Đảo" onClick={() => pick({ kind: 'ward', id: '26732' })}>
+                <Globe2 />
+              </button>
+            </div>
+          </div>
+          <div className="legend floating">
+            {route ? (
+              <span>
+                <i className={trip && !trip.out ? 'swatch backColor' : 'swatch'} />
+                {trip?.out ? 'Lượt đi' : 'Lượt về'}
+              </span>
+            ) : layers.volume ? (
+              <>
+                <strong>Vé/ngày</strong>
+                {['< 20', '20 – < 80', '80 – < 250', '≥ 250'].map((n, i) => (
+                  <span key={n}>
+                    <i className={'dot d' + i} />
+                    {n}
+                  </span>
+                ))}
+              </>
+            ) : (
+              <>
+                {layers.network && (
+                  <span>
+                    <i className="swatch" />
+                    Tuyến buýt
+                  </span>
+                )}
+                {isRoad && (
+                  <span>
+                    <i className="swatch axisColor" />
+                    Trục đường
+                  </span>
+                )}
+                {layers.stops && (
+                  <span>
+                    <i className="stopIcon" />
+                    Điểm dừng
+                  </span>
+                )}
+                <span>
+                  <i className="edge" />
+                  {layers.wards ? 'Ranh phường, xã' : 'Địa giới TP.HCM'}
+                </span>
+              </>
+            )}
+          </div>
+          <div className="credits">© OpenStreetMap contributors · MapLibre</div>
+          {junction.length > 0 && (
+            <div className="detail floating">
+              <button aria-label="Đóng" className="close" onClick={clearDetail}>
+                <X />
+              </button>
+              <strong>{junction.length} mã tuyến tại đây</strong>
+              <div className="tags">
+                {junction.map((p) => (
+                  <button
+                    key={p.id}
+                    onMouseEnter={() => tip(p.id)}
+                    onMouseLeave={() => atlas.current?.hover()}
+                    onClick={() => pick(p)}
+                  >
+                    {p.id}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {(st || tk) && (
+            <div className="detail floating">
+              <button className="close" aria-label="Đóng" onClick={clearDetail}>
+                <X />
+              </button>
+              <label>{tk ? 'VỊ TRÍ VÉ GOAFC' : 'ĐIỂM DỪNG EBMS'}</label>
+              <h3>{st?.name || tk?.name}</h3>
+              {st ? (
+                <>
+                  <p>{[st.street, db.ward(st.ward)].filter(Boolean).join(' · ')}</p>
+                  <p>
+                    {st.ref} · ID {st.id} · {st.status}
+                  </p>
+                  <div className="tags">
+                    {st.routes.map((c) => (
+                      <button key={c} onClick={() => pick({ kind: 'route', id: c })}>
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                tk && (
+                  <>
+                    <p>
+                      {db.ward(tk.ward)} · {period}
+                    </p>
+                    <strong>{formatDaily(tk.total)} lượt vé/ngày</strong>
+                    <p>Bình quân 61 ngày · Gộp hai chiều</p>
+                    <div className="ticketRows">
+                      {Object.entries(tk.parts)
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([k, n]) => (
+                          <div key={k}>
+                            <span>Mã GoAFC {k}</span>
+                            <b>{formatDaily(n)} vé/ngày</b>
+                          </div>
+                        ))}
+                    </div>
+                    {tk.old > 0 && <small>Có {formatDaily(tk.old)} vé/ngày thuộc ID đã ngừng dùng.</small>}
+                  </>
+                )
+              )}
+              <div className="compare">
+                <strong>{st ? 'Vị trí vé GoAFC' : 'Trạm eBMS'} trong 20 m</strong>
+                {(st?.nearby || tk?.nearby || []).map(([id, d]) => {
+                  const other = st ? db.t[id] : db.s.get(id)!
+                  return (
+                    <button key={id} onClick={() => pick({ kind: st ? 'ticket' : 'stop', id })}>
+                      <span>
+                        {other.name}
+                        <small>
+                          {'total' in other
+                            ? formatDaily(other.total) + ' vé/ngày · ' + period
+                            : 'ID ' + other.id + ' · ' + other.routes.join(', ')}
+                        </small>
+                      </span>
+                      <b>{num(d, 1)} m</b>
+                      <ChevronRight />
+                    </button>
+                  )
+                })}
+                <small>
+                  {(st?.nearby || tk?.nearby)?.length
+                    ? 'Chỉ đối chiếu theo khoảng cách. Chưa xác nhận cùng trạm.'
+                    : 'Không có vị trí đối chiếu trong bán kính này.'}
+                </small>
+              </div>
+            </div>
+          )}
+          <button
+            className="collapseHandle floating"
+            aria-label="Thu gọn hoặc mở bảng"
+            onClick={() => collapse(!hidden)}
+          >
+            {hidden ? <PanelRightOpen /> : <PanelRightClose />}
+          </button>
+        </section>
+        <aside>
+          <div className="resize" onPointerDown={resizeStart}>
+            <GripVertical />
+          </div>
+          <button
+            className="handleMobile"
+            onClick={() => {
+              collapse(false)
+              setMobile(!mobile)
+            }}
+            aria-label="Thay đổi chiều cao bảng"
+          >
+            <i />
+          </button>
+          <div className="sideHead">
+            <div className="title">
+              {(route || scope) && (
+                <button aria-label="Quay lại" onClick={previous}>
+                  <ArrowLeft />
+                </button>
+              )}
+              <h1>{title}</h1>
+              <div className="toolSlot export" data-menu>
+                <button title="Xuất dữ liệu" aria-label="Xuất dữ liệu" onClick={() => trigger('export')}>
+                  <Download />
+                </button>
+                {popup === 'export' && (
+                  <div className="drop tools">
+                    <label>Xuất theo phạm vi</label>
+                    <button onClick={() => exportNow('xlsx')}>
+                      <FileSpreadsheet />
+                      Excel (.xlsx)
+                    </button>
+                    <button onClick={() => exportNow('geojson')}>
+                      <FileJson />
+                      GeoJSON
+                    </button>
+                    <small>
+                      Gồm toàn bộ trạm và vé trong phạm vi. Tuyến xuất cả lộ trình theo bộ lọc loại hình.
+                    </small>
+                  </div>
+                )}
+              </div>
+            </div>
+            {route ? (
+              <>
+                <p className="rName">{route.name}</p>
+                <div className="dirs">
+                  {route.variants.map((v, i) => (
+                    <button
+                      title={v.name}
+                      key={v.key}
+                      className={dir === i ? 'active' : ''}
+                      onClick={() => go({ ...sel, dir: i }, 'stay')}
+                    >
+                      <i className={v.out ? 'swatch' : 'swatch backColor'} />
+                      {route.variants.length > 2 ? 'Nhánh ' + (i + 1) : v.out ? 'Lượt đi' : 'Lượt về'}
+                    </button>
+                  ))}
+                </div>
+                <small className="direction">{trip?.name.replace(/^Lượt (đi|về)\s*:\s*/i, '')}</small>
+              </>
+            ) : null}
+            {scope?.area && (
+              <div className="areaMeta">
+                {num(scope.area, 3)} km² · {scope.wardIds?.length} địa bàn{' '}
+                <button onClick={() => trigger('wardList')} data-menu>
+                  Xem danh sách
+                </button>
+              </div>
+            )}
+            {isRoad && scope?.parent === 'VD2' && (
+              <select
+                className="segments"
+                value={scope.id}
+                onChange={(e) => go({ ...sel, scope: db.roads.find((r) => r.id === e.target.value) }, 'stay')}
+              >
+                {db.roads
+                  .filter((a) => a.parent === 'VD2')
+                  .map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+              </select>
+            )}
+            <div className="stats">
+              {stats.map(([v, k]) => (
+                <div key={k} title={k === 'Lượt vé/ngày' ? 'Bình quân 61 ngày · ' + period : String(v)}>
+                  <b>{v}</b>
+                  <span>{k}</span>
+                </div>
+              ))}
+            </div>
+            {route ? (
+              <details className="routeInfo">
+                <summary>
+                  <Clock3 />
+                  {route.time || 'Giờ hoạt động chưa rõ'} <span>Thông tin tuyến</span>
+                  <ChevronDown />
+                </summary>
+                <p>
+                  {route.type} · {route.freq ? 'Giãn cách ' + route.freq + ' phút' : 'Chưa có giãn cách'}
+                </p>
+                <p>{route.org}</p>
+                <p>{trip?.wards?.map((id) => db.w.get(id)?.name).join(' · ')}</p>
+              </details>
+            ) : isRoad && scope ? (
+              <small className="notice">
+                {tab === 'stops'
+                  ? 'Trạm tham khảo cách trục tối đa 25 m, có tuyến chạy dọc trục.'
+                  : 'Bảng có ' + view.routes.length + ' mã eBMS trước khi gộp. Độ dài cộng các biến thể.'}
+                {scope.review ? ' Còn ' + scope.review + ' vị trí vé cần rà soát.' : ''}
+              </small>
+            ) : scope ? (
+              <small className="notice">
+                {view.routes.length - view.served.length} mã chỉ đi qua · Độ dài cộng các biến thể
+              </small>
+            ) : null}
+          </div>
+          {tabs.length > 1 && (
+            <div className="tabs">
+              {tabs.map((t) => (
+                <button key={t} onClick={() => switchTab(t)} className={tab === t ? 'active' : ''}>
+                  {labels[t]} <span>{num(sets[t].length)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="filterBar">
+            <div>
+              <Search />
+              <input
+                aria-label="Lọc danh sách"
+                placeholder={
+                  tab === 'routes'
+                    ? 'Lọc mã, tên tuyến…'
+                    : tab === 'tickets'
+                      ? 'Lọc vị trí vé…'
+                      : 'Lọc danh sách…'
+                }
+                value={filter}
+                onChange={(e) => {
+                  find(e.target.value)
+                  setPage(0)
+                }}
+              />
+              {filter && (
+                <button
+                  onClick={() => {
+                    find('')
+                    setPage(0)
+                  }}
+                  aria-label="Bỏ lọc"
+                >
+                  <X />
+                </button>
+              )}
+            </div>
+            {tab === 'routes' && (
+              <div className="select">
+                <SlidersHorizontal />
+                <select
+                  aria-label="Loại tuyến"
+                  value={sel.filter}
+                  onChange={(e) => {
+                    set({ ...sel, filter: e.target.value })
+                    setPage(0)
+                  }}
+                >
+                  <option value="">Tất cả</option>
+                  {[
+                    ...(scope && !isRoad ? ['Có trạm', 'Chỉ đi qua'] : []),
+                    'Có trợ giá',
+                    'Không trợ giá',
+                    'Buýt nhanh',
+                    'Học sinh',
+                    'Du lịch',
+                  ].map((f) => (
+                    <option key={f}>{f}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {tab === 'tickets' && <small>Bình quân 61 ngày</small>}
+          </div>
+          <div className={'thead ' + tab}>
+            <button onClick={() => sortOn('title')}>
+              {tab === 'routes'
+                ? 'Mã · Tên tuyến'
+                : tab === 'tickets'
+                  ? 'Vị trí GoAFC'
+                  : tab === 'stops'
+                    ? 'Điểm dừng eBMS'
+                    : labels[tab]}{' '}
+              {sortIcon('title')}
+            </button>
+            <button onClick={() => sortOn('value')}>
+              {tab === 'routes' ? (isRoad ? 'Km' : 'Trạm') : tab === 'tickets' ? 'Vé/ngày' : 'Tuyến'}{' '}
+              {sortIcon('value')}
+            </button>
+          </div>
+          <div
+            className="rows"
+            key={mode + tab + page + scope?.id + route?.code + dir + filter + sort + sel.filter}
+          >
+            {cut.map((r) => (
+              <button
+                className={'row ' + r.k + (chosen?.kind === r.k && chosen?.id === r.id ? ' selected' : '')}
+                key={r.k + r.id + '-' + r.x}
+                onClick={() => pick({ kind: r.k, id: r.id })}
+                onMouseEnter={() => tip(r.code)}
+                onMouseLeave={() => r.code && atlas.current?.hover()}
+              >
+                {r.code ? (
+                  <b className={'badge ' + (r.sub === 'Không trợ giá' ? 'blue' : '')}>{r.code}</b>
+                ) : route ? (
+                  <i className="idx">{r.x + 1}</i>
+                ) : r.k === 'ticket' ? (
+                  <i className={'dot d' + levels.filter((v) => dailyAverage(r.value) >= v).length} />
+                ) : r.k === 'stop' ? (
+                  <MapPin />
+                ) : r.k === 'road' ? (
+                  <Waypoints />
+                ) : (
+                  <MapPinned />
+                )}
+                <span className="rowText">
+                  <b>{r.title}</b>
+                  <small>{r.sub}</small>
+                  {r.k === 'ticket' && <i style={{ width: (100 * r.value) / maxTotal + '%' }} />}
+                </span>
+                <span className="val">{r.k === 'ticket' ? formatDaily(r.value) : num(r.value, 2)}</span>
+                <ChevronRight />
+              </button>
+            ))}
+            {!cut.length && <div className="empty">Không có kết quả trong phạm vi này.</div>}
+          </div>
+          <footer>
+            <div>
+              <span>
+                {table.length ? page * step + 1 : 0}–{Math.min(table.length, (page + 1) * step)} /{' '}
+                {num(table.length)}
+              </span>
+              <button aria-label="Trang trước" disabled={!page} onClick={() => setPage(page - 1)}>
+                <ChevronLeft />
+              </button>
+              <button aria-label="Trang sau" disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)}>
+                <ChevronRight />
+              </button>
+            </div>
+            <button className="fresh" data-menu onClick={() => setPopup('info')}>
+              <Info />
+              <span>{north} · Vé T10–11/2026</span>
+            </button>
+          </footer>
+        </aside>
+      </main>
+      {(popup === 'info' || popup === 'wardList') && (
+        <div className="shade" onClick={() => setPopup('')}>
+          <article data-menu onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <button className="close" aria-label="Đóng" onClick={() => setPopup('')}>
+              <X />
+            </button>
+            {popup === 'wardList' ? (
+              <>
+                <h2>Địa bàn trong vùng</h2>
+                {scope?.wardIds?.map((id) => (
+                  <button key={id} onClick={() => pick({ kind: 'ward', id })}>
+                    {nameOf(db.w.get(id)!)}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                <h2>Nguồn và phạm vi dữ liệu</h2>
+                <h3>eBMS · 20/12/2026</h3>
+                <p>
+                  180 mã, 336 biến thể, 5.900 điểm dừng. Đã loại MRT1 và SWB1. Có mã học sinh, du lịch và tăng
+                  cường. Đây là danh mục công bố tại thời điểm lấy dữ liệu.
+                </p>
+                <h3>GoAFC · {period}</h3>
+                <p>
+                  Bình quân {formatDaily(sum(db.t))} lượt vé/ngày tại 4.420 vị trí. Có 136 mã ghi nhận vé dương.
+                  Tổng vé hai chiều trong kỳ được chia cho 61 ngày lịch, kể cả ngày cuối tuần. Số liệu bao gồm{' '}
+                  {formatDaily(1131)} vé/ngày thuộc ID tuyến đã ngừng dùng.
+                </p>
+                <p>
+                  Vé gộp hai chiều theo tọa độ gốc. Mã trạm trong bảng tổng hợp bằng 0, nên lớp vé độc lập với
+                  trạm eBMS. Một vị trí có thể chứa nhiều mã tuyến. Không suy ra điểm xuống hoặc số người duy
+                  nhất.
+                </p>
+                <h3>Địa giới và cách đếm</h3>
+                <p>
+                  113 phường, 54 xã và đặc khu Côn Đảo. Toàn mạng gồm cả 26 trạm eBMS và 22 vị trí vé ngoài ranh.
+                  Chọn địa bàn hoặc vẽ vùng để lọc theo tọa độ. Tuyến đi qua có chiều dài trong vùng lớn hơn 0. Mã
+                  có trạm cần ít nhất một điểm dừng trong vùng. Số trạm theo tuyến đếm ID riêng, danh sách từng
+                  lượt giữ thứ tự dừng.
+                </p>
+                <h3>Trục đường · 19/12/2026</h3>
+                <p>
+                  30 trục đã phân tích. Số tuyến gộp theo báo cáo trục, bảng chi tiết giữ mã eBMS. Chỉ tính các
+                  đoạn chạy dọc trục đã ghép. Vị trí vé lấy theo kết quả gán của bộ trục, tách 17 vị trí còn rà
+                  soát. Danh sách trạm eBMS tham khảo trong phạm vi 25 m từ trục và có ít nhất một tuyến chạy dọc
+                  trục. Cần kiểm tra trạm gần giao lộ.
+                </p>
+                <p>
+                  Nền đường và mặt nước © OpenStreetMap contributors (ODbL). MapLibre GL JS · Terra Draw. Ứng dụng
+                  dùng dữ liệu đã tổng hợp, không đồng bộ trực tiếp với nguồn.
+                </p>
+              </>
+            )}
+          </article>
+        </div>
+      )}
+    </div>
+  )
+}
+fetch('/data/network.json')
+  .then((r) => r.json())
+  .then((data) => root.render(<App db={new Store(data)} />))
+  .catch(() =>
+    root.render(<div className="fatal">Không đọc được dữ liệu. Mở ứng dụng bằng Mo_WebGIS_XeBuyt.cmd.</div>),
+  )

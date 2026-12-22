@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.gz
+.env*
+.dev.vars*
+.cloudflare/
+.wrangler/
+__pycache__/
+*.log
+checks/*
+!checks/check.py
+serve.py
+prepare.py
+HUONG_DAN.md

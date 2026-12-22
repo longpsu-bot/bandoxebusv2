@@ -1,0 +1,312 @@
+import type { Geometry, Feature, FeatureCollection, Position } from 'geojson'
+export type XY = [number, number]
+export type Variant = {
+  name: string
+  key: string
+  stops: number[]
+  coords: XY[]
+  out: boolean
+  km: number
+  wards?: string[]
+}
+export type Route = {
+  code: string
+  name: string
+  type: string
+  org: string
+  time: string
+  freq: string
+  variants: Variant[]
+}
+export type Stop = {
+  id: number
+  name: string
+  ref: string
+  street: string
+  status: string
+  xy: XY
+  routes: string[]
+  ward?: string
+  nearby?: [number, number][]
+}
+export type Ticket = {
+  id: number
+  name: string
+  total: number
+  old: number
+  xy: XY
+  parts: Record<string, number>
+  near: number
+  ward?: string
+  nearby?: [number, number][]
+}
+export type Scope = {
+  id: string
+  name: string
+  kind?: string
+  parent?: string
+  geometry: Geometry
+  center?: XY
+  km: Record<string, number>
+  stopIds?: number[]
+  ticketIds: number[]
+  total: number
+  area?: number
+  wardIds?: string[]
+  count?: number
+  review?: number
+}
+export type Dataset = { routes: Route[]; wards: Scope[]; roads: Scope[]; tickets: Ticket[]; stops: Stop[] }
+export type Mode = 'network' | 'wards' | 'volume' | 'roads' | 'area'
+export type Item = {
+  kind: 'route' | 'stop' | 'ticket' | 'ward' | 'road'
+  id: string | number
+  title: string
+  subtitle: string
+  xy?: XY
+}
+export type Selection = { mode: Mode; scope?: Scope; route?: Route; dir: number; tab: string; filter: string }
+export type Visibility = {
+  roads: boolean
+  labels: boolean
+  wards: boolean
+  network: boolean
+  stops: boolean
+  volume: boolean
+}
+export const num = (n: number, places = 0) => n.toLocaleString('vi-VN', { maximumFractionDigits: places })
+export const order = (a: string, b: string) => a.localeCompare(b, 'vi', { numeric: true })
+export const norm = (v: string) =>
+  v
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+export const DAYS = 61
+export const dailyAverage = (total: number) => total / DAYS
+export const formatDaily = (total: number) =>
+  total > 0 && total / DAYS < 0.05 ? '< 0,1' : num(dailyAverage(total), 1)
+export const levels = [20, 80, 250] as const
+export const nameOf = (w: Scope) => (w.kind ? w.kind + ' ' + w.name : w.name)
+export const sum = (ts: Ticket[]) => ts.reduce((v, t) => v + t.total, 0)
+export const stopCount = (r: Route) => new Set(r.variants.flatMap((v) => v.stops)).size
+export function category(r: Route) {
+  return r.type.startsWith('Học')
+    ? 'Học sinh'
+    : r.type.includes('Du lịch')
+      ? 'Du lịch'
+      : r.type.includes('Không')
+        ? 'Không trợ giá'
+        : r.type.includes('nhanh')
+          ? 'Buýt nhanh'
+          : 'Có trợ giá'
+}
+export const line = (coords: Position[]): Geometry => ({ type: 'LineString', coordinates: coords })
+export const pt = (xy: XY): Geometry => ({ type: 'Point', coordinates: xy })
+export const ft = (geometry: Geometry, properties: Record<string, unknown> = {}, id?: number): Feature => ({
+  type: 'Feature',
+  geometry,
+  properties,
+  id,
+})
+export const fc = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCollection', features })
+export function bounds(g: Geometry): [XY, XY] {
+  const a: XY = [Infinity, Infinity],
+    b: XY = [-Infinity, -Infinity]
+  function push(c: any) {
+    if (typeof c[0] === 'number') {
+      a[0] = Math.min(a[0], c[0])
+      a[1] = Math.min(a[1], c[1])
+      b[0] = Math.max(b[0], c[0])
+      b[1] = Math.max(b[1], c[1])
+    } else c.forEach(push)
+  }
+  if ('coordinates' in g) push(g.coordinates)
+  return [a, b]
+}
+export class Store {
+  r: Map<string, Route>
+  s: Map<number, Stop>
+  w: Map<string, Scope>
+  t: Ticket[]
+  roads: Scope[]
+  mainRoads: Scope[]
+  items: Item[] = []
+  searchText: string[] = []
+  constructor(public data: Dataset) {
+    data.routes.sort((a, b) => order(a.code, b.code))
+    data.wards.sort((a, b) => order(a.name, b.name))
+    data.roads.sort((a, b) => order(a.name, b.name))
+    this.r = new Map(data.routes.map((r) => [r.code, r]))
+    this.w = new Map(data.wards.map((w) => [w.id, w]))
+    this.s = new Map(data.stops.map((s) => [s.id, s]))
+    this.t = data.tickets
+    this.roads = data.roads
+    this.mainRoads = data.roads.filter((r) => r.id === r.parent)
+    const add = (item: Item, extra = '') => {
+      this.items.push(item)
+      this.searchText.push(norm(item.title + ' ' + item.subtitle + ' ' + extra))
+    }
+    for (const r of data.routes)
+      add({ kind: 'route', id: r.code, title: r.code, subtitle: r.name }, 'tuyến ' + r.code)
+    for (const w of data.wards) add({ kind: 'ward', id: w.id, title: nameOf(w), subtitle: 'Địa bàn' }, w.name)
+    for (const a of data.roads)
+      add(
+        { kind: 'road', id: a.id, title: a.name, subtitle: a.id === a.parent ? 'Trục đường' : 'Đoạn đường' },
+        a.id,
+      )
+    for (const s of data.stops)
+      add(
+        {
+          kind: 'stop',
+          id: s.id,
+          title: s.name,
+          subtitle: [s.street, this.ward(s.ward)].filter(Boolean).join(' · '),
+          xy: s.xy,
+        },
+        s.ref + ' ' + s.id,
+      )
+    for (const t of data.tickets)
+      add({
+        kind: 'ticket',
+        id: t.id,
+        title: t.name,
+        subtitle: formatDaily(t.total) + ' vé/ngày · ' + this.ward(t.ward),
+        xy: t.xy,
+      })
+  }
+  ward(id?: string) {
+    return id && this.w.has(id) ? nameOf(this.w.get(id)!) : 'Ngoài ranh TP.HCM'
+  }
+  search(q: string) {
+    const k = norm(q),
+      words = k.split(' ')
+    if (!k) return []
+    return this.searchText
+      .flatMap((text, i) => {
+        if (!words.every((w) => text.includes(w))) return []
+        const item = this.items[i],
+          a = norm(item.title)
+        let score =
+          a === k
+            ? 0
+            : a === 'phuong ' + k || a === 'xa ' + k || a === 'dac khu ' + k || 'tuyen ' + a === k
+              ? 1
+              : a.startsWith(k)
+                ? 2
+                : text.startsWith(k)
+                  ? 3
+                  : 4
+        if (item.kind === 'ticket') score += 2
+        return [{ item, score }]
+      })
+      .sort((a, b) => a.score - b.score)
+      .slice(0, 15)
+      .map((x) => x.item)
+  }
+  view(sel: Selection) {
+    const { scope, route, dir, filter } = sel
+    let routes = this.data.routes,
+      stops = this.data.stops,
+      tickets = this.t
+    const variants = route ? (dir === -1 ? route.variants : [route.variants[dir]]) : []
+    if (route) {
+      routes = [route]
+      const ids = variants.flatMap((v) => v.stops)
+      stops = (dir === -1 ? [...new Set(ids)] : ids).map((i) => this.s.get(i)!)
+      tickets = []
+    } else if (scope) {
+      routes = routes.filter((r) => Object.hasOwn(scope.km, r.code))
+      stops = (scope.stopIds || []).map((i) => this.s.get(i)!)
+      tickets = scope.ticketIds.map((i) => this.t[i])
+    }
+    const serving = new Set(stops.flatMap((s) => s.routes))
+    const served = routes.filter((r) => serving.has(r.code))
+    const visible =
+      filter === 'Có trạm'
+        ? served
+        : filter === 'Chỉ đi qua'
+          ? routes.filter((r) => !serving.has(r.code))
+          : filter
+            ? routes.filter((r) => category(r) === filter)
+            : routes
+    return { routes, visible, served, serving, variants, stops, tickets, total: sum(tickets) }
+  }
+}
+export type View = ReturnType<Store['view']>
+export function saveFile(b: Blob, name: string) {
+  const link = document.createElement('a'),
+    url = URL.createObjectURL(b)
+  link.href = url
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 5000)
+}
+export async function exportView(fmt: string, sel: Selection, view: View) {
+  const { scope, route } = sel,
+    { stops, tickets, visible, variants } = view
+  const source =
+    'eBMS 20/12/2026 · GoAFC 01/10–30/11/2026 · Bình quân ngày = tổng vé hai chiều / 61 ngày. Vị trí vé độc lập với trạm eBMS.' +
+    (sel.mode === 'roads' && scope ? ' Trạm tham khảo trong 25 m, có tuyến chạy dọc trục.' : '')
+  const name = route ? 'Tuyến ' + route.code : scope ? nameOf(scope) : 'Toàn mạng'
+  const base = 'Buyt_TPHCM_' + norm(name).replaceAll(' ', '_')
+  if (fmt === 'geojson') {
+    const features: Feature[] = []
+    if (scope) features.push(ft(scope.geometry, { name, source }))
+    for (const r of visible)
+      for (const v of route ? variants : r.variants)
+        features.push(ft(line(v.coords), { code: r.code, id: v.key, name: v.name, source: 'eBMS 20/12/2026' }))
+    for (const s of stops)
+      features.push(
+        ft(pt(s.xy), { code: s.ref, stopId: s.id, name: s.name, street: s.street, source: 'eBMS 20/12/2026' }),
+      )
+    for (const t of tickets)
+      features.push(
+        ft(pt(t.xy), {
+          name: t.name,
+          ve_bq_ngay: dailyAverage(t.total),
+          so_ngay: DAYS,
+          source: 'GoAFC 01/10–30/11/2026',
+        }),
+      )
+    saveFile(new Blob([JSON.stringify(fc(features))], { type: 'application/geo+json' }), base + '.geojson')
+    return
+  }
+  const sheets: any[] = [
+    [
+      'Tuyến',
+      ['Mã tuyến', 'Tên tuyến', 'Loại hình', 'Biến thể', 'Cự ly eBMS (km)', 'Điểm dừng', 'Đơn vị vận tải'],
+      visible.flatMap((r) =>
+        (route ? variants : r.variants).map((v) => [r.code, r.name, r.type, v.name, v.km, v.stops.length, r.org]),
+      ),
+    ],
+  ]
+  if (scope)
+    sheets.push([
+      'Đoạn tuyến',
+      ['Mã tuyến', 'Tên tuyến', 'Tổng độ dài các biến thể trong phạm vi (km)'],
+      visible.map((r) => [r.code, r.name, scope.km[r.code]]),
+    ])
+  if (stops.length)
+    sheets.push([
+      'Trạm eBMS',
+      ['STT', 'ID trạm', 'Tên trạm', 'Đường', 'Tuyến qua trạm', 'Kinh độ', 'Vĩ độ'],
+      stops.map((s, i) => [i + 1, s.id, s.name, s.street, s.routes.join(', '), ...s.xy]),
+    ])
+  if (tickets.length)
+    sheets.push([
+      'Vị trí GoAFC',
+      ['Tên vị trí', 'Lượt vé/ngày', 'Vé/ngày thuộc ID ngừng dùng', 'Mã tuyến GoAFC', 'Kinh độ', 'Vĩ độ'],
+      tickets.map((t) => [
+        t.name,
+        dailyAverage(t.total),
+        dailyAverage(t.old),
+        Object.keys(t.parts).join(', '),
+        ...t.xy,
+      ]),
+    ])
+  const { workbook } = await import('./excel')
+  saveFile(await workbook(name, source, sheets), base + '.xlsx')
+}

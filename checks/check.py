@@ -1,0 +1,134 @@
+"""Exercise the running local application with Chromium."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+import sys,zipfile,io,time,os
+from xml.etree import ElementTree as ET
+
+out=Path(__file__).parent
+errors=[]
+def test():
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(channel='chrome',headless=True,args=['--enable-unsafe-swiftshader','--enable-webgl','--ignore-gpu-blocklist'])
+        try:
+            p=browser.new_page(viewport={'width':1440,'height':900},accept_downloads=True)
+            p.set_default_timeout(10000)
+            def issue(t):
+                errors.append(t);print('ERROR',str(t)[:320],flush=True)
+            p.on('pageerror',lambda e:issue(e))
+            p.on('console',lambda m:issue(m.text) if m.type=='error' else None)
+            base=os.environ.get('TEST_URL','http://127.0.0.1:8746/').rstrip('/')+'/'
+            p.on('request',lambda r:issue(r.url) if r.url.startswith('http') and (not r.url.startswith(base) or r.method!='GET') else None)
+            p.goto(base,wait_until='domcontentloaded',timeout=60000)
+            loc=p.locator
+            def click(q):loc(q).first.click()
+            def photo(name):
+                p.wait_for_timeout(2350 if name in ['ward','road','island'] else 900)
+                p.screenshot(path=out/(name+'.png'),timeout=25000)
+            def state(label):print(label,loc('h1').inner_text(),loc('.stats').inner_text().replace('\n',' '),flush=True)
+            def search(k):
+                loc('.search input').fill(k)
+                p.wait_for_timeout(170)
+                loc('.search input').press('Enter')
+            loc('.row').first.wait_for(timeout=60000);loc('.loading').wait_for(state='hidden',timeout=60000)
+            p.wait_for_load_state('networkidle',timeout=60000)
+            state('initial')
+            assert '393.492,7' in loc('.stats').inner_text()
+            photo('desktop')
+            if 'quick' not in sys.argv:
+                search('61-3');expect(loc('h1')).to_have_text('Tuyến 61-3')
+                state('Route');assert '85' in loc('.stats').inner_text()
+                click('.dirs button:nth-child(2)');assert '81' in loc('.stats').inner_text()
+                photo('route')
+                click('.row.stop');expect(loc('.detail')).to_be_visible()
+                print('stop',loc('.detail').inner_text()[:90],flush=True)
+                if loc('.compare button').count():
+                    click('.compare button')
+                    expect(loc('.ticketRows')).to_be_visible()
+                    click('.compare button')
+                    expect(loc('.tags')).to_be_visible()
+                click('.detail .close')
+                search('tan son nhat');state('ward')
+                assert 'Tân Sơn Nhất' in loc('h1').inner_text()
+                assert [r.inner_text() for r in loc('.stats b').all()][:3]==['22','19','23']
+                photo('ward')
+                loc('.select select').select_option('Chỉ đi qua')
+                assert loc('.row').count()==3
+                click('.tabs button:last-child');click('.row.ticket');expect(loc('.ticketRows')).to_be_visible()
+                click('.detail .close')
+                click('nav button:nth-child(4)')
+                loc('.filterBar input').fill('dien bien phu')
+                click('.row.road');state('road')
+                assert '9.681,5' in loc('.stats').inner_text()
+                photo('road')
+                click('.tabs button:nth-child(2)')
+                assert loc('.row.stop').count()>1
+                click('nav button:nth-child(3)')
+                state('ticket');expect(loc('.thead')).to_contain_text('Vé/ngày');photo('tickets')
+                click('.row.ticket')
+                expect(loc('.compare button').first).to_be_visible()
+                click('.compare button')
+                expect(loc('.tags')).to_be_visible()
+                click('.detail .close')
+                click('nav button:nth-child(2)')
+                p.wait_for_timeout(1350)
+                p.mouse.click(500,496)
+                expect(loc('h1')).not_to_have_text('Phường, xã & đặc khu')
+                state('map-click')
+            click('nav button:first-child')
+            p.wait_for_timeout(620)
+            for i in ([1] if 'quick' in sys.argv else [1,0,2]):
+                click('.areaBtn');loc('.toolbar .tools button').nth(i).click()
+                p.wait_for_timeout(180)
+                pts=[(277,340),(556,570)] if i==1 else [(355,434),(505,454)] if i==2 else [(300,340),(495,360),(480,520),(300,340)]
+                for x,y in pts:
+                    p.mouse.move(x,y,steps=6);p.mouse.click(x,y);p.wait_for_timeout(115)
+                expect(loc('h1')).to_have_text('Vùng đã chọn')
+                state('drawing '+str(i))
+                if i==1:
+                    photo('region')
+                    before=loc('.areaMeta').inner_text()
+                    click('.drawTip button')
+                    photo('edit')
+                    print('edit',loc('.drawTip').inner_text(),flush=True)
+                    p.mouse.move(277,340);p.mouse.down();p.mouse.move(302,403,steps=9);p.mouse.up()
+                    photo('edit2')
+                    click('.drawTip button')
+                    p.wait_for_timeout(450)
+                    state('edit')
+                    print('change',before,loc('.areaMeta').inner_text())
+                    assert before!=loc('.areaMeta').inner_text()
+                    for j in (0,1):
+                        click('.export>button')
+                        with p.expect_download(timeout=15000) as info: loc('.export .drop button').nth(j).click()
+                        dl=info.value
+                        if j==0:
+                            with zipfile.ZipFile(dl.path()) as z:
+                                assert z.testzip() is None
+                                assert 'Lượt vé/ngày' in z.read('xl/sharedStrings.xml').decode()
+                                print('xlsx',len([n for n in z.namelist() if n.startswith('xl/worksheets/sheet')]),flush=True)
+                        else:
+                            import json
+                            features=json.loads(dl.path().read_bytes())['features']
+                            assert any('ve_bq_ngay' in f['properties'] for f in features)
+                            print('geojson features',len(features),flush=True)
+                click('.drawTip button:last-child')
+                p.wait_for_timeout(250)
+            click('.layerBtn');click('.layerDrop button:nth-of-type(2)');click('.layerBtn')
+            if 'quick' not in sys.argv:
+                for w,h in [(1024,768),(820,1180),(768,1024),(390,844),(320,640)]:
+                    p.set_viewport_size({'width':w,'height':h})
+                    click('nav button:first-child');p.wait_for_timeout(480)
+                    info=p.evaluate("""() => {const a = document.querySelector('aside');return [document.body.scrollWidth, a.scrollWidth, a.clientWidth,document.querySelector('.rows').clientHeight]}""")
+                    print('layout',w,info,flush=True)
+                    if w in [390,820,1024,320]:photo('ui'+str(w))
+                p.set_viewport_size({'width':390,'height':844})
+                search('con dao');state('island');photo('island')
+                assert 'Đặc khu Côn Đảo' in loc('h1').inner_text()
+            print('DONE',len(errors),'errors',flush=True)
+            assert not errors
+        except Exception:
+            print('last',loc('body').inner_text()[:650],flush=True)
+            p.screenshot(path=out/'failure.png')
+            raise
+        finally:browser.close()
+if __name__=='__main__':test()
