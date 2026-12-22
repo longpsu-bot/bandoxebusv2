@@ -449,11 +449,52 @@ kbd {
   border-top: 3px solid #008777;
   border-radius: 5px;
 }
-.localLine {
-  border-top: 2px solid #55a19d;
+.busLine {
+  border-color: #007c73;
 }
-.trunkLine {
-  border-top: 4px solid #067e79;
+.selectedAxis {
+  border-top: 5px solid #ffcc5b;
+  outline: 1px solid #bc6e17;
+}
+.clearPin {
+  color: var(--teal);
+}
+.routeChoice {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid #e8eeed;
+  padding-right: 13px;
+}
+.routeChoice .row {
+  flex: 1;
+  min-width: 0;
+  padding-right: 9px;
+  border-bottom: none;
+}
+.routeChoice .row > svg:last-child {
+  display: none;
+}
+.routeChoice:hover,
+.routeChoice.pinned {
+  background: #edf8f6;
+}
+.routeChoice.pinned .rowText b {
+  font-weight: 600;
+}
+.pinRoute {
+  height: 30px;
+  width: 30px;
+  border-radius: 7px;
+  color: #58717a;
+  border: 1px solid #d7e3e4;
+}
+.pinRoute:hover {
+  color: var(--teal);
+  background: #fff;
+  border-color: var(--teal);
+}
+.rowWrap {
+  display: contents;
 }
 .riverLine {
   border-color: #7259bb;

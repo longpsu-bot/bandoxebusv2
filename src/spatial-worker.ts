@@ -131,7 +131,13 @@ self.onmessage = async (e: MessageEvent) => {
   const { id, geometry } = e.data
   try {
     const result = analyze(geometry)
-    self.postMessage({ id, result: { ...result, indicators: await indicators(geometry, project) } })
+    const local = new Set(result.stopIds)
+    const context = await indicators(
+      geometry,
+      project,
+      data.stops.map(([key]) => local.has(key)),
+    )
+    self.postMessage({ id, result: { ...result, indicators: context } })
   } catch {
     self.postMessage({ id, error: true })
   }

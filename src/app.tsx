@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client'
 import { useState, useMemo, useEffect, useRef, Fragment } from 'react'
 import {
   TrainFront,
+  Pin,
+  PinOff,
   Network,
   Route as LineIcon,
   MapPinned,
@@ -72,6 +74,7 @@ import {
   StopKind,
   stopLabels,
   stopKind,
+  activeBusStop,
   num,
   formatDaily,
   dailyAverage,
@@ -125,6 +128,7 @@ const defaults = (mode: Mode): Selection => ({
 const layersFor = (s: Selection): Visibility => ({
   wards: s.mode === 'wards',
   labels: true,
+  codes: false,
   roads: true,
   network: !s.route,
   centerline: true,
@@ -215,6 +219,7 @@ function App({ db }: { db: Store }) {
     : layers.hubs && !layers.volume && !sel.filter
       ? types.filter((t) => t.kind === 'metro' || t.kind === 'terminal')
       : []
+  const [pinned, keep] = useState('')
   const [active, setActive] = useState<Overlay[]>([])
   const [tag, setTag] = useState<Tag>('all')
   const place = useRef<Item | undefined>(undefined)
@@ -266,6 +271,7 @@ function App({ db }: { db: Store }) {
     timer.current = window.setTimeout(() => setMsg(''), 4800)
   }
   const clearDetail = () => {
+    keep('')
     choose(undefined)
     junctionSet(undefined)
     atlas.current?.context.close()
@@ -303,6 +309,7 @@ function App({ db }: { db: Store }) {
       ...layersFor(next),
       ...(next.mode === 'area' && active.length ? { volume: false } : {}),
       centerline: old.centerline,
+      codes: old.codes,
     }))
   }
   function home(m: Mode) {
@@ -425,7 +432,7 @@ function App({ db }: { db: Store }) {
       if (id !== seq.current) return
       const bus = (code: string) => code !== 'MRT1' && code !== 'SWB1'
       s.busRoutes = Object.keys(s.km).filter(bus).length
-      s.busStops = s.stopIds!.filter((i) => db.s.get(i)?.routes.some(bus)).length
+      s.busStops = s.stopIds!.filter((i) => activeBusStop(db.s.get(i)!)).length
       s.geometry = g
       s.name = 'Vùng đã chọn'
       s.id = 'drawn'
@@ -466,13 +473,13 @@ function App({ db }: { db: Store }) {
   useEffect(() => {
     const a = atlas.current
     if (a && ready) {
-      a.update(sel, view, layers, palette)
+      a.update(sel, view, layers, palette, pinned)
       if (place.current) {
         a.context.locate(place.current)
         place.current = undefined
       }
     }
-  }, [sel, view, layers, ready, tool, back, palette])
+  }, [sel, view, layers, ready, tool, back, palette, pinned])
   useEffect(() => {
     if (ready) atlas.current?.markSection(junction)
   }, [junction, ready])
@@ -483,7 +490,8 @@ function App({ db }: { db: Store }) {
         else if (popup) {
           setPopup('')
           query.current?.blur()
-        } else if (chosen || junction) clearDetail()
+        } else if (pinned) keep('')
+        else if (chosen || junction) clearDetail()
         else if (view.metro?.walk) metroChange({ walkingTo: undefined })
         else if (view.metro?.current) metroChange({ station: undefined, tab: 'stops' })
         else if (route || scope) previous()
@@ -726,6 +734,26 @@ function App({ db }: { db: Store }) {
     backgroundColor: ink(code) + '15',
     boxShadow: 'inset 3px 0 ' + ink(code),
   })
+  const marker = (id: string) => {
+    if (!id || !(junction || (isRoad && scope))) return null
+    const on = pinned === id
+    const label = on ? 'Bỏ ghim tuyến ' + id : 'Ghim tuyến ' + id + ' trên bản đồ'
+    return (
+      <button
+        className="pinRoute"
+        title={label}
+        aria-label={label}
+        aria-pressed={on}
+        style={on ? { color: '#fff', backgroundColor: db.r.get(id)?.color } : undefined}
+        onClick={() => {
+          if (!layers.network) setLayers((prev) => ({ ...prev, network: true }))
+          keep(on ? '' : id)
+        }}
+      >
+        {on ? <PinOff size={15} /> : <Pin size={15} />}
+      </button>
+    )
+  }
   const tip = (code: string) => {
     if (code) atlas.current?.hover(code)
   }
@@ -977,6 +1005,7 @@ function App({ db }: { db: Store }) {
                     volume: 'Vị trí ghi nhận vé',
                     wards: 'Ranh phường, xã',
                     roads: 'Đường giao thông',
+                    codes: 'Nhãn mã tuyến',
                     labels: 'Tên địa danh',
                     ...(route && !['MRT1', 'SWB1'].includes(route.code)
                       ? { centerline: 'Bám tim đường' }
@@ -984,13 +1013,18 @@ function App({ db }: { db: Store }) {
                   }).map(([k, v]) => (
                     <button
                       key={k}
+                      data-layer={k}
+                      aria-pressed={layers[k as keyof Visibility]}
                       disabled={
                         (k === 'volume' && (!!route || !!view.metro)) ||
                         ((k === 'network' || k === 'stops') && !!view.metro && !sel.station) ||
                         (k === 'stops' && isRoad && !scope) ||
                         (k === 'wards' && mode === 'wards' && !scope)
                       }
-                      onClick={() => setLayers({ ...layers, [k]: !layers[k as keyof Visibility] })}
+                      onClick={() => {
+                        if (k === 'network') keep('')
+                        setLayers({ ...layers, [k]: !layers[k as keyof Visibility] })
+                      }}
                     >
                       {v}
                       <i className={layers[k as keyof Visibility] ? 'checked' : ''} />
@@ -1015,6 +1049,7 @@ function App({ db }: { db: Store }) {
                   <button
                     className="resetLayers"
                     onClick={() => {
+                      keep('')
                       setLayers(layersFor(sel))
                       setActive([])
                     }}
@@ -1101,6 +1136,21 @@ function App({ db }: { db: Store }) {
           </div>
           <div className="legend floating">
             {active.length > 0 && <ContextLegend active={active} toggle={toggleOverlay} />}
+            {isRoad && scope && (
+              <span>
+                <i className="swatch selectedAxis" />
+                Đường đã chọn
+              </span>
+            )}
+            {pinned && layers.network && (
+              <span>
+                <i className="swatch" style={{ borderColor: db.r.get(pinned)?.color }} />
+                Tuyến {pinned}
+                <button className="clearPin" onClick={() => keep('')} aria-label="Bỏ ghim">
+                  <X size={14} />
+                </button>
+              </span>
+            )}
             {view.metro ? (
               <>
                 <span>
@@ -1135,12 +1185,8 @@ function App({ db }: { db: Store }) {
                   (palette === 'group' && !(isRoad && !scope) && !(mode === 'wards' && !scope) ? (
                     <>
                       <span>
-                        <i className="swatch localLine" />
-                        1–2 tuyến buýt
-                      </span>
-                      <span>
-                        <i className="swatch trunkLine" />
-                        Từ 3 tuyến
+                        <i className="swatch busLine" />
+                        Tuyến buýt
                       </span>
                       {view.visible.some((r) => r.code === 'SWB1') && (
                         <span>
@@ -1153,11 +1199,11 @@ function App({ db }: { db: Store }) {
                     <>
                       <span>
                         <i className={multi ? 'palette' : 'swatch'} />
-                        Mạng tuyến
+                        Tuyến buýt
                       </span>
                     </>
                   ))}
-                {isRoad && (
+                {isRoad && !scope && (
                   <span>
                     <i className="swatch axisColor" />
                     Trục đường
@@ -1302,7 +1348,7 @@ function App({ db }: { db: Store }) {
                     {junction.street}
                   </p>
                 )}
-                <small>Chọn một tuyến để xem riêng lộ trình và các trạm.</small>
+                <small>Ghim một tuyến để làm nổi trên bản đồ. Bấm vào tên tuyến để xem lộ trình.</small>
               </div>
               <div className="rows sectionRows" key={junction.xy.join(',')}>
                 {[...junction.routes]
@@ -1311,32 +1357,34 @@ function App({ db }: { db: Store }) {
                     const r = db.r.get(id)!
                     const v = r.variants[dirs[0]]
                     return (
-                      <button
-                        key={id}
-                        className="row route"
-                        onMouseEnter={() => tip(id)}
-                        onMouseLeave={() => atlas.current?.hover()}
-                        onFocus={() => tip(id)}
-                        onBlur={() => atlas.current?.hover()}
-                        onClick={() => pick({ kind: 'route', id, dir: dirs[0] })}
-                      >
-                        <b className="badge" style={tagStyle(id)}>
-                          {id}
-                        </b>
-                        <span className="rowText">
-                          <b>{r.name}</b>
-                          <small>
-                            {dirs.some((i) => r.variants[i].out) && dirs.some((i) => !r.variants[i].out)
-                              ? 'Cả hai lượt'
-                              : v.raw === '08_TC'
-                                ? '08 TC'
-                                : v.out
-                                  ? 'Lượt đi'
-                                  : 'Lượt về'}
-                          </small>
-                        </span>
-                        <ChevronRight />
-                      </button>
+                      <div key={id} className={'routeChoice' + (pinned === id ? ' pinned' : '')}>
+                        <button
+                          className="row route"
+                          onMouseEnter={() => tip(id)}
+                          onMouseLeave={() => atlas.current?.hover()}
+                          onFocus={() => tip(id)}
+                          onBlur={() => atlas.current?.hover()}
+                          onClick={() => pick({ kind: 'route', id, dir: dirs[0] })}
+                        >
+                          <b className="badge" style={tagStyle(id)}>
+                            {id}
+                          </b>
+                          <span className="rowText">
+                            <b>{r.name}</b>
+                            <small>
+                              {dirs.some((i) => r.variants[i].out) && dirs.some((i) => !r.variants[i].out)
+                                ? 'Cả hai lượt'
+                                : v.raw === '08_TC'
+                                  ? '08 TC'
+                                  : v.out
+                                    ? 'Lượt đi'
+                                    : 'Lượt về'}
+                            </small>
+                          </span>
+                          <ChevronRight />
+                        </button>
+                        {marker(id)}
+                      </div>
                     )
                   })}
               </div>
@@ -1504,6 +1552,7 @@ function App({ db }: { db: Store }) {
                     }
                     value={filter}
                     onChange={(e) => {
+                      keep('')
                       find(e.target.value)
                       setPage(0)
                     }}
@@ -1527,6 +1576,7 @@ function App({ db }: { db: Store }) {
                       aria-label="Loại tuyến"
                       value={sel.filter}
                       onChange={(e) => {
+                        keep('')
                         set({ ...sel, filter: e.target.value })
                         setPage(0)
                       }}
@@ -1594,41 +1644,52 @@ function App({ db }: { db: Store }) {
                 key={mode + tab + page + scope?.id + route?.code + dir + filter + sort + sel.filter}
               >
                 {cut.map((r) => (
-                  <button
-                    className={
-                      'row ' + r.k + (chosen?.kind === r.k && chosen?.id === r.id ? ' selected' : '')
-                    }
+                  <div
                     key={r.k + r.id + '-' + r.x}
-                    onClick={() => pick({ kind: r.k, id: r.id })}
-                    onMouseEnter={() => tip(r.code)}
-                    onMouseLeave={() => r.code && atlas.current?.hover()}
+                    className={
+                      r.code && isRoad && scope
+                        ? 'routeChoice' + (pinned === r.code ? ' pinned' : '')
+                        : 'rowWrap'
+                    }
                   >
-                    {r.code ? (
-                      <b className="badge" style={tagStyle(r.code)}>
-                        {r.code}
-                      </b>
-                    ) : route ? (
-                      <>
-                        <i className="idx">{r.x + 1}</i>
-                        <StopIcon stop={db.s.get(Number(r.id))!} size={23} />
-                      </>
-                    ) : r.k === 'ticket' ? (
-                      <i className={'dot d' + levels.filter((v) => dailyAverage(r.value) >= v).length} />
-                    ) : r.k === 'stop' ? (
-                      <StopIcon stop={db.s.get(Number(r.id))!} />
-                    ) : r.k === 'road' ? (
-                      <Waypoints />
-                    ) : (
-                      <MapPinned />
-                    )}
-                    <span className="rowText">
-                      <b>{r.title}</b>
-                      <small>{r.sub}</small>
-                      {r.k === 'ticket' && <i style={{ width: (100 * r.value) / maxTotal + '%' }} />}
-                    </span>
-                    <span className="val">{r.k === 'ticket' ? formatDaily(r.value) : num(r.value, 2)}</span>
-                    <ChevronRight />
-                  </button>
+                    <button
+                      className={
+                        'row ' + r.k + (chosen?.kind === r.k && chosen?.id === r.id ? ' selected' : '')
+                      }
+                      onFocus={() => tip(r.code)}
+                      onBlur={() => r.code && atlas.current?.hover()}
+                      onClick={() => pick({ kind: r.k, id: r.id })}
+                      onMouseEnter={() => tip(r.code)}
+                      onMouseLeave={() => r.code && atlas.current?.hover()}
+                    >
+                      {r.code ? (
+                        <b className="badge" style={tagStyle(r.code)}>
+                          {r.code}
+                        </b>
+                      ) : route ? (
+                        <>
+                          <i className="idx">{r.x + 1}</i>
+                          <StopIcon stop={db.s.get(Number(r.id))!} size={23} />
+                        </>
+                      ) : r.k === 'ticket' ? (
+                        <i className={'dot d' + levels.filter((v) => dailyAverage(r.value) >= v).length} />
+                      ) : r.k === 'stop' ? (
+                        <StopIcon stop={db.s.get(Number(r.id))!} />
+                      ) : r.k === 'road' ? (
+                        <Waypoints />
+                      ) : (
+                        <MapPinned />
+                      )}
+                      <span className="rowText">
+                        <b>{r.title}</b>
+                        <small>{r.sub}</small>
+                        {r.k === 'ticket' && <i style={{ width: (100 * r.value) / maxTotal + '%' }} />}
+                      </span>
+                      <span className="val">{r.k === 'ticket' ? formatDaily(r.value) : num(r.value, 2)}</span>
+                      <ChevronRight />
+                    </button>
+                    {marker(r.code)}
+                  </div>
                 ))}
                 {!cut.length && (
                   <div className="empty">

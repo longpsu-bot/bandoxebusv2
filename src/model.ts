@@ -1,4 +1,4 @@
-import type { Place, Tag, Indicators } from './context'
+import { accessNames, accessKeys, type Place, type Tag, type Indicators, type WalkingCounts } from './context'
 import type { Geometry, Feature, FeatureCollection, Position } from 'geojson'
 export type XY = [number, number]
 export type Variant = {
@@ -124,6 +124,7 @@ export type Selection = {
 export type Visibility = {
   roads: boolean
   labels: boolean
+  codes: boolean
   wards: boolean
   network: boolean
   centerline: boolean
@@ -336,6 +337,24 @@ export class Store {
   }
 }
 export type View = ReturnType<Store['view']>
+const walkUnits = { population: 'người', school: 'điểm trường', apartment: 'điểm chung cư' }
+export function describeWalk(a: Indicators, k: keyof WalkingCounts, positiveOnly = false) {
+  return accessKeys
+    .flatMap((key) => {
+      const row = a.walk?.[key]
+      if (!row || (positiveOnly && !row[k]) || (k === 'over' && row.unknown > 0 && !row.within && !row.over))
+        return []
+      return [num(row[k]) + ' ' + walkUnits[key]]
+    })
+    .join(', ')
+}
+export function activeBusStop(s: Stop) {
+  return (
+    s.status === 'Đang khai thác' &&
+    stopKind(s) !== 'other' &&
+    s.routes.some((c) => c !== 'MRT1' && c !== 'SWB1')
+  )
+}
 export function assessment(scope: Scope) {
   const a = scope.indicators!
   const part = a.coverage ?? 0
@@ -356,9 +375,9 @@ export function assessment(scope: Scope) {
         ? 'chưa ghi nhận tuyến buýt đi qua'
         : 'có ' + num(scope.busRoutes) + ' tuyến buýt đi qua') +
       (scope.busStops
-        ? ' và ' + num(scope.busStops) + ' trạm buýt.'
+        ? ' và ' + num(scope.busStops) + ' trạm buýt đang khai thác.'
         : scope.busRoutes
-          ? ' nhưng chưa ghi nhận trạm buýt.'
+          ? ' nhưng chưa ghi nhận trạm buýt đang khai thác.'
           : '.'),
     a.population === null
       ? 'Chưa có dữ liệu dân số trong vùng.'
@@ -376,8 +395,20 @@ export function assessment(scope: Scope) {
       : (a.residentialHa > 0 && a.residentialHa < 0.01 ? 'dưới 0,01' : num(a.residentialHa, 2)) + ' ha đất ở',
   ].filter(Boolean)
   if (sites.length) sentences.push('Bản đồ ghi nhận ' + sites.join(', ') + '.')
-  if (!scope.busRoutes || !scope.busStops)
-    sentences.push('Cần kiểm tra khả năng đi bộ đến các trạm ngoài ranh trước khi đánh giá mức độ phục vụ.')
+  const far = describeWalk(a, 'over'),
+    unknown = describeWalk(a, 'unknown', true),
+    external = describeWalk(a, 'external', true)
+  if (far)
+    sentences.push(
+      'Ước tính có ' +
+        far +
+        ' cách trạm buýt đang khai thác gần nhất hơn 500 m theo mạng đi bộ, tính cả trạm ngoài ranh.',
+    )
+  if (external)
+    sentences.push('Trong nhóm đi bộ tối đa 500 m, ' + external + ' có trạm gần nhất ở ngoài ranh.')
+  if (unknown) sentences.push('Chưa xác định được quãng đường đi bộ cho ' + unknown + '.')
+  if (accessKeys.some((key) => !a.walk?.[key]))
+    sentences.push('Một số chỉ tiêu tiếp cận trạm chưa có dữ liệu.')
   return sentences.join(' ')
 }
 export function saveFile(b: Blob, name: string) {
@@ -403,6 +434,20 @@ export async function exportView(fmt: string, sel: Selection, view: View) {
         ft(scope.geometry, {
           name,
           ...scope.indicators,
+          walk: undefined,
+          ...Object.fromEntries(
+            accessKeys.flatMap((key) => {
+              const w = scope.indicators?.walk?.[key]
+              return w
+                ? [
+                    [key + '_over500m', w.over],
+                    [key + '_within500m', w.within],
+                    [key + '_unknown', w.unknown],
+                    [key + '_within500m_external', w.external],
+                  ]
+                : []
+            }),
+          ),
           busRoutes: scope.busRoutes,
           busStops: scope.busStops,
         }),
@@ -485,9 +530,31 @@ export async function exportView(fmt: string, sel: Selection, view: View) {
         ['Nhận xét', assessment(scope)],
         [
           'Lưu ý',
-          'Chỉ tính trong ranh đã vẽ. Chưa xét trạm ngoài vùng và khoảng cách đi bộ. Các chỉ tiêu không dự báo lượng khách.',
+          'Tính đường đi bộ đến trạm buýt đang khai thác, kể cả ngoài ranh. Dân số theo tâm ô khoảng 100 m. Các chỉ tiêu không dự báo lượng khách.',
         ],
       ],
+    ])
+    sheets.push([
+      'Đi bộ 500 m',
+      [
+        'Chỉ tiêu',
+        'Trong vùng',
+        'Đến 500 m',
+        'Trên 500 m',
+        'Chưa rõ',
+        'Trong 500 m có trạm gần nhất ngoài vùng',
+      ],
+      accessKeys.map((key) => {
+        const w = a.walk?.[key]
+        return [
+          accessNames[key],
+          a[key] ?? '',
+          w?.within ?? '',
+          w?.over ?? '',
+          w?.unknown ?? '',
+          w?.external ?? '',
+        ]
+      }),
     ])
   }
   if (stops.length)

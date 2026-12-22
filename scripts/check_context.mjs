@@ -10,7 +10,7 @@ const code = await build({
   platform: 'node',
   format: 'esm',
 })
-const { estimate } = await import(
+const { estimate, WalkTally, indicators } = await import(
   'data:text/javascript;base64,' + Buffer.from(code.outputFiles[0].contents).toString('base64')
 )
 const data = (file) => readFileSync('public/data/context/' + file)
@@ -124,4 +124,70 @@ console.log(
   'and all',
   roads.length,
   'street lookups OK',
+)
+const walkFile = new Uint8Array(gunzipSync(data('walking.bin')))
+const header = new Uint32Array(walkFile.buffer, 0, 5)
+assert.deepEqual([...header], [1, pixels.length, 1901, 6624, db.stops.length])
+const codes = new Uint16Array(walkFile.buffer, 20)
+assert.equal(codes.length, pixels.length + 1901 + 6624)
+for (const key of new Set(codes)) {
+  if (key <= 1) continue
+  const stop = db.stops[key - 2]
+  assert.equal(stop.status, 'Đang khai thác')
+  assert.ok(stop.routes.some((c) => c !== 'MRT1' && c !== 'SWB1'))
+}
+const tally = new WalkTally(new Uint16Array([0, 1, 2, 3]), [false, true])
+estimate(
+  square.map(([x, y]) => [x, -y]),
+  grid,
+  new Uint16Array([10, 20, 30, 40]),
+  tally,
+)
+assert.deepEqual(tally.result(), { unknown: 10, over: 20, within: 70, external: 30 })
+// Count a real building in a box without any stop and re-evaluate with its nearest stop inside.
+globalThis.fetch = async (url) => new Response(data(url.split('/').pop()))
+const apt = read('apartment')
+const i = apt.findIndex(
+  (p, i) =>
+    codes[pixels.length + i] >= 2 &&
+    db.stops.every((s) => Math.abs(s.xy[0] - p[3]) > 0.00012 || Math.abs(s.xy[1] - p[4]) > 0.00012),
+)
+assert.ok(i >= 0)
+const [, , , x, y] = apt[i],
+  w = 0.0001
+const g = {
+  type: 'Polygon',
+  coordinates: [
+    [
+      [x - w, y - w],
+      [x + w, y - w],
+      [x + w, y + w],
+      [x - w, y + w],
+      [x - w, y - w],
+    ],
+  ],
+}
+const out = await indicators(
+  g,
+  (p) => p,
+  db.stops.map(() => false),
+)
+const included = await indicators(
+  g,
+  (p) => p,
+  db.stops.map(() => true),
+)
+assert.ok(out.walk.apartment.external > 0)
+assert.equal(included.walk.apartment.external, 0)
+for (const k of ['school', 'apartment', 'population']) {
+  const { over, unknown, within } = out.walk[k]
+  assert.equal(unknown + over + within, out[k])
+  assert.equal(included.walk[k].over, over)
+  assert.equal(included.walk[k].within, within)
+}
+console.log(
+  'Outside-stop case OK',
+  apt[i][1],
+  db.stops[codes[pixels.length + i] - 2].name,
+  out.walk.apartment,
 )

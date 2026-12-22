@@ -39,11 +39,13 @@ def test():
             assert loc('.stats b').all_text_contents()[:2]==['181','5.918']
             assert not any(x in loc('body').inner_text() for x in ('eBMS','GoAFC','Nguồn dữ liệu'))
             photo('desktop')
-            expect(loc('.legend .trunkLine')).to_be_visible()
+            expect(loc('.legend')).to_contain_text('Tuyến buýt')
+            assert not any(x in loc('.legend').inner_text() for x in ('1–2 tuyến','Từ 3 tuyến'))
+            expect(loc('.legend .busLine')).to_be_visible()
             click('.sourceBtn');click('[data-color="routes"]')
             expect(loc('.legend .palette')).to_be_visible()
             click('.sourceBtn');click('[data-color="group"]')
-            expect(loc('.legend .trunkLine')).to_be_visible()
+            expect(loc('.legend .busLine')).to_be_visible()
             expect(loc('.legend img[alt="Ga metro"]')).to_have_count(1)
             expect(loc('.legend img[alt="Bến xe"]')).to_have_count(1)
             if 'quick' not in sys.argv and 'metro' not in sys.argv:
@@ -60,6 +62,10 @@ def test():
                 codes=['05','06','14','DL01','DL02','DL05']
                 expect(loc('.sectionRows .badge')).to_have_text(codes)
                 photo('corridor')
+                click('.sectionRows .pinRoute')
+                expect(loc('.sectionRows .pinned .badge')).to_have_text('05')
+                expect(loc('.legend')).to_contain_text('Tuyến 05')
+                click('.clearPin')
                 click('.sectionRows button')
                 expect(loc('h1')).to_have_text('Tuyến 05')
                 expect(loc('.dirs .active')).to_have_text('Lượt về')
@@ -235,6 +241,12 @@ def test():
                     expect(loc('.potential')).to_be_visible()
                     initial_metrics=loc('.metrics b').all_text_contents()
                     assert len(initial_metrics)==4 and '—' not in initial_metrics
+                    expect(loc('.accessHead')).to_contain_text('Trên 500 m')
+                    assert '—' not in loc('.metrics').inner_text()
+                    assert int(loc('[data-access=population] strong').inner_text().replace('.',''))>0
+                    click('.walkNote summary')
+                    expect(loc('.walkNote')).to_contain_text('trạm gần nhất ngoài vùng')
+                    click('.walkNote summary')
                     before=loc('.areaMeta').inner_text()
                     click('.drawTip button')
                     photo('edit')
@@ -255,6 +267,8 @@ def test():
                             with zipfile.ZipFile(dl.path()) as z:
                                 assert z.testzip() is None
                                 assert 'Tiềm năng' in z.read('xl/workbook.xml').decode()
+                                assert 'Đi bộ 500 m' in z.read('xl/workbook.xml').decode()
+                                assert 'Trên 500 m' in z.read('xl/sharedStrings.xml').decode()
                                 assert 'Điểm trường' in z.read('xl/sharedStrings.xml').decode()
                                 assert 'Lượt vé/ngày' in z.read('xl/sharedStrings.xml').decode()
                                 assert not any(key in z.read('xl/sharedStrings.xml').decode() for key in ['eBMS','GoAFC'])
@@ -262,6 +276,11 @@ def test():
                         else:
                             import json
                             features=json.loads(dl.path().read_bytes())['features']
+                            props=features[0]['properties']
+                            for key in ('population','apartment','school'):
+                                assert props[key]==sum(props[key+suf] for suf in ('_within500m','_over500m','_unknown'))
+                                assert props[key+'_within500m_external']<=props[key+'_within500m']
+                            assert props['population_within500m_external']>0
                             assert features[0]['properties']['population']>0
                             assert features[0]['properties']['school']>0
                             assert any('ve_bq_ngay' in f['properties'] for f in features)
@@ -292,6 +311,19 @@ def test():
                 expect(loc('h1')).to_contain_text('Hoàng Diệu')
                 assert loc('.stats b').first.inner_text()=='17'
                 assert len(set(x for x in context_requests if x.startswith('streets-')))==1
+                expect(loc('.legend .selectedAxis')).to_be_visible()
+                click('.layerBtn')
+                expect(loc('[data-layer=codes]')).to_have_attribute('aria-pressed','false')
+                click('[data-layer=codes]')
+                click('.layerBtn')
+                loc('.routeChoice .pinRoute').nth(1).click()
+                expect(loc('.routeChoice.pinned .badge')).to_have_text('31')
+                photo('pinned-road')
+                click('.clearPin')
+                click('.layerBtn')
+                expect(loc('[data-layer=codes]')).to_have_attribute('aria-pressed','true')
+                click('[data-layer=codes]')
+                click('.layerBtn')
                 click('.layerBtn')
                 for k in ['school','apartment','population','residential']:
                     click('[data-layer='+k+']')
@@ -320,9 +352,9 @@ def test():
                 p.evaluate('''() => Object.defineProperty(navigator,"clipboard",{value:{writeText:async t=>window.report=t}})''')
                 click('.copyAssessment')
                 msg=p.evaluate('window.report')
-                assert 'điểm trường' in msg and 'ngoài ranh' in msg
-                click('.metrics button:first-child')
-                expect(loc('.metrics button:first-child')).to_have_attribute('aria-pressed','false')
+                assert 'điểm trường' in msg and ('ngoài ranh' in msg or 'Chưa xác định' in msg)
+                click('[data-access=population]')
+                expect(loc('[data-access=population]')).to_have_attribute('aria-pressed','false')
                 click('.layerBtn');click('.resetLayers')
                 expect(loc('.mapContext')).to_have_count(0)
                 print('Street tags, overlays, gap and summary OK',flush=True)

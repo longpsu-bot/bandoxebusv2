@@ -135,31 +135,94 @@
   line-height: 1.5;
 }
 .metrics {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+  border-top: 1px solid var(--line);
 }
 .metrics button {
+  border-radius: 4px;
+}
+.metrics button:hover,
+.metrics button[aria-pressed='true'] {
+  background: var(--tint);
+}
+.accessRow {
   display: grid;
-  grid-template-columns: 17px 1fr auto;
+  grid-template-columns: minmax(0, 1.42fr) 1fr 1.02fr 0.79fr;
+  align-items: stretch;
+  width: 100%;
+  gap: 0;
+  min-height: 30px;
+  color: #304953;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: right;
+}
+.accessRow > * {
+  display: flex;
   align-items: center;
-  column-gap: 6px;
-  text-align: left;
-  padding: 9px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--line);
+  justify-content: flex-end;
+  padding: 4px 5px;
+  white-space: nowrap;
+}
+.accessRow > *:first-child {
+  justify-content: flex-start;
+  gap: 5px;
+  padding-left: 2px;
+  font-size: 11.5px;
+}
+.accessRow > *:nth-child(3) {
+  background: #fff3e7;
+  color: #9d460e;
+  font-weight: 600;
+}
+.accessRow b {
+  font-weight: 500;
+}
+.accessHead,
+.accessHead > *:first-child {
+  color: #5e717b;
+  font-size: 10.5px;
+  min-height: 25px;
+}
+.metrics .landMetric {
+  display: flex;
+  padding: 5px 2px;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #49616a;
+}
+.landMetric b {
+  font-weight: 600;
+  color: #203e49;
+}
+.potential .walkNote {
   font-size: 11px;
-  color: #38545e;
+  color: var(--muted);
+  line-height: 1.55;
 }
-.metrics b {
-  font-size: 13px;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
+.potential .walkNote summary {
+  color: var(--teal);
+  font-weight: 500;
+  font-size: 11px;
+  position: absolute;
+  right: 2px;
+  bottom: 0;
 }
-.metrics button[aria-pressed='true'],
-.metrics button:hover {
-  border-color: #6caea5;
-  background: #f4fbfa;
+.walkNote {
+  position: relative;
+}
+.potential .walkNote summary {
+  top: -25px;
+  bottom: auto;
+  height: 25px;
+}
+.walkNote:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.walkNote[open] {
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
 }
 .potentialBlock {
   position: relative;
@@ -187,13 +250,22 @@
   font-size: 12px;
   min-height: 54px;
 }
-@container (max-width:435px) {
-  .metrics button {
-    grid-template-columns: 17px 1fr;
-    padding: 6px 9px;
+@container (max-width:360px) {
+  .accessRow {
+    font-size: 11.5px;
   }
-  .metrics button b {
-    grid-column: 2;
+  .accessRow > * {
+    padding-inline: 3px;
+  }
+  .accessRow > *:first-child {
+    font-size: 11px;
+  }
+  .accessHead,
+  .accessHead > *:first-child {
+    font-size: 10px;
+  }
+  .potential .walkNote summary {
+    font-size: 10.5px;
   }
 }
 @media (max-height: 755px) {
@@ -203,8 +275,14 @@
   .potential p {
     margin: 4px 0;
   }
-  .metrics button {
-    padding: 5px;
+  .accessRow {
+    min-height: 25px;
+  }
+  .accessHead {
+    min-height: 21px;
+  }
+  .accessRow > * {
+    padding-block: 3px;
   }
   .potential small {
     margin-top: 4px;

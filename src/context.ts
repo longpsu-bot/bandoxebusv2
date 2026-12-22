@@ -21,7 +21,12 @@ export type PopulationGrid = {
   units: number
   images: [string, [XY, XY, XY, XY]][]
 }
+export const accessNames = { population: 'Dân số', apartment: 'Điểm chung cư', school: 'Điểm trường' }
+export type AccessKey = keyof typeof accessNames
+export const accessKeys = Object.keys(accessNames) as AccessKey[]
+export type WalkingCounts = { over: number; unknown: number; external: number; within: number }
 export type Indicators = {
+  walk?: Record<AccessKey, WalkingCounts | null>
   population: number | null
   coverage: number | null
   school: number | null

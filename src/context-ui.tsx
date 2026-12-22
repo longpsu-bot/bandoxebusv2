@@ -5,12 +5,14 @@ import {
   type Place,
   type Tag,
   overlayKeys,
+  accessKeys,
+  accessNames,
   overlayNames,
   placeIndex,
   streetIndex,
   type Match,
 } from './context'
-import { Store, num, Scope, norm, assessment } from './model'
+import { Store, num, Scope, norm, assessment, describeWalk } from './model'
 import { hues } from './context-map'
 
 export const overlayIcons = {
@@ -90,24 +92,14 @@ export function Potential({
       show(true)
     }
   }
-  const metrics = {
-    population: a.population,
-    school: a.school,
-    apartment: a.apartment,
-    residential: a.residentialHa,
-  }
+  const external = describeWalk(a, 'external', true)
   const partial = a.coverage != null && a.coverage < 0.9995
   const status = !scope.busRoutes
     ? 'Chưa ghi nhận tuyến buýt đi qua'
     : !scope.busStops
-      ? 'Có tuyến đi qua, chưa có trạm buýt'
-      : num(scope.busRoutes) + ' tuyến buýt · ' + num(scope.busStops) + ' trạm trong vùng'
-  const captions = {
-    population: 'Dân số ước tính',
-    school: 'Điểm trường',
-    apartment: 'Điểm chung cư',
-    residential: 'Đất ở (ha)',
-  }
+      ? 'Có tuyến đi qua, chưa có trạm buýt đang khai thác'
+      : num(scope.busRoutes) + ' tuyến buýt · ' + num(scope.busStops) + ' trạm đang khai thác'
+
   const missing = a.school == null || a.apartment == null || a.residentialHa == null || a.coverage == null
   return (
     <div className="potentialBlock">
@@ -117,25 +109,64 @@ export function Potential({
         </summary>
         <p className={scope.busRoutes && scope.busStops ? 'served' : 'gap'}>{status}</p>
         <div className="metrics">
-          {overlayKeys.map((key) => {
-            const n = metrics[key],
+          <div className="accessRow accessHead">
+            <span>Đi bộ đến trạm</span>
+            <span>Trong vùng</span>
+            <span>Trên 500 m</span>
+            <span>Chưa rõ</span>
+          </div>
+          {accessKeys.map((key) => {
+            const w = a.walk?.[key],
+              n = a[key],
               Icon = overlayIcons[key]
             return (
               <button
+                className="accessRow"
                 key={key}
+                data-access={key}
                 aria-pressed={active.includes(key)}
                 onClick={() => toggle(key)}
                 title={
-                  (active.includes(key) ? 'Ẩn ' : 'Hiện ') + overlayNames[key].toLowerCase() + ' trên bản đồ'
+                  (active.includes(key) ? 'Ẩn ' : 'Hiện ') +
+                  overlayNames[key].toLowerCase() +
+                  (w ? ' · Trong 500 m có ' + num(w.within) : '')
                 }
               >
-                <Icon size={17} color={hues[key]} />
-                <span>{captions[key]}</span>
-                <b>{n == null ? '—' : n > 0 && n < 0.01 ? '< 0,01' : num(n, 2)}</b>
+                <span>
+                  <Icon size={15} color={hues[key]} />
+                  {accessNames[key]}
+                </span>
+                <b>{n == null ? '—' : num(n)}</b>
+                <strong>{w && !(w.unknown && !w.within && !w.over) ? num(w.over) : '—'}</strong>
+                <span>{w ? num(w.unknown) : '—'}</span>
               </button>
             )
           })}
+          <button
+            className="landMetric"
+            aria-pressed={active.includes('residential')}
+            onClick={() => toggle('residential')}
+            title="Bật hoặc tắt khu dân cư"
+          >
+            <House size={14} color={hues.residential} /> Đất ở{' '}
+            <b>
+              {a.residentialHa == null
+                ? '—'
+                : a.residentialHa > 0 && a.residentialHa < 0.01
+                  ? '< 0,01'
+                  : num(a.residentialHa, 2)}{' '}
+              ha
+            </b>
+          </button>
         </div>
+        <details className="walkNote">
+          <summary>
+            Tính cả trạm ngoài vùng <ChevronDown size={13} />
+          </summary>
+          {external && <div>Trong nhóm đi bộ tối đa 500 m, {external} có trạm gần nhất ngoài vùng.</div>}
+          Đo theo mạng đi bộ từ tâm ô dân số hoặc vị trí cơ sở đến trạm buýt đang khai thác. “Chưa rõ” gồm các
+          trường hợp thiếu lối nối hoặc chưa xác định được đường đi.
+        </details>
         <small>
           {missing ? 'Một số lớp chưa tải được. ' : ''}
           {a.coverage === 0
@@ -148,7 +179,7 @@ export function Potential({
                     '% diện tích.'
                   : 'Ước tính theo ô khoảng 100 m.')
               : ''}{' '}
-          {!scope.busRoutes || !scope.busStops ? 'Cần kiểm tra thêm các trạm ngoài ranh.' : ''}
+          {accessKeys.some((key) => a[key] != null && !a.walk?.[key]) ? 'Chưa tải đủ dữ liệu đi bộ.' : ''}
         </small>
       </details>
       <button className="copyAssessment" onClick={copy}>

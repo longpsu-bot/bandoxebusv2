@@ -97,17 +97,11 @@ function strand(
     coords = [coords.at(-1)!]
   }
   if (overview || !spread || !pitch[z]) {
-    let kind = 'route'
     for (let i = 0; i < seq.length; i += 2) {
       const p = nodes[seq[i]]
       coords.push([p[0] * world, p[1] * world])
-      if (!overview || i === seq.length - 1) continue
-      const group = seq[i + 1]
-      const next = group && groups[Math.abs(group) - 1].length >= 3 ? 'trunk' : 'local'
-      if (i && kind !== next) endRun(kind)
-      kind = next
     }
-    endRun(kind)
+    endRun(overview ? 'bus' : 'route')
     return runs
   }
   // Integrate the lateral displacement along the path. A moving average in
@@ -386,7 +380,7 @@ export class StrandTiles {
         features.push({ type: 2, id: idx + 1, tags: { key: code, color, style }, geometry })
     }
     if (overview) {
-      const rank: Record<string, number> = { local: 0, trunk: 1, river: 2, metro: 3 }
+      const rank: Record<string, number> = { bus: 0, river: 1, metro: 2 }
       features.sort((a, b) => rank[String(a.tags!.style)] - rank[String(b.tags!.style)])
     }
     return fromGeojsonVt({ bus: { features } }, { extent, version: 2 })
