@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { useState, useMemo, useEffect, useRef, Fragment } from 'react'
 import {
+  TrainFront,
   Network,
   Route as LineIcon,
   MapPinned,
@@ -83,6 +84,7 @@ import '@fontsource/be-vietnam-pro/500.css'
 import '@fontsource/be-vietnam-pro/600.css'
 import '@fontsource/be-vietnam-pro/700.css'
 import './style.css'
+import { MetroPanel, exportMetro } from './metro'
 
 const root = createRoot(document.getElementById('root')!)
 const menus = [
@@ -90,6 +92,7 @@ const menus = [
   ['wards', 'Địa bàn', MapPinned],
   ['volume', 'Trạm & vé', ChartColumn],
   ['roads', 'Trục đường', Waypoints],
+  ['metro', 'Metro và Buýt', TrainFront],
 ] as const
 const tools = [
   ['polygon', 'Đa giác', Hexagon],
@@ -99,7 +102,16 @@ const tools = [
 const defaults = (mode: Mode): Selection => ({
   mode,
   dir: -1,
-  tab: mode === 'wards' ? 'wards' : mode === 'volume' ? 'tickets' : mode === 'roads' ? 'roads' : 'routes',
+  tab:
+    mode === 'metro'
+      ? 'stops'
+      : mode === 'wards'
+        ? 'wards'
+        : mode === 'volume'
+          ? 'tickets'
+          : mode === 'roads'
+            ? 'roads'
+            : 'routes',
   filter: '',
 })
 const layersFor = (s: Selection): Visibility => ({
@@ -109,7 +121,8 @@ const layersFor = (s: Selection): Visibility => ({
   network: true,
   stops: !!s.route || s.tab === 'stops',
   volume:
-    !s.route && (s.tab === 'tickets' || (s.mode === 'roads' && !!s.scope) || (!!s.scope && s.tab === 'routes')),
+    !s.route &&
+    (s.tab === 'tickets' || (s.mode === 'roads' && !!s.scope) || (!!s.scope && s.tab === 'routes')),
 })
 const labels: Record<string, string> = {
   routes: 'Tuyến',
@@ -139,7 +152,7 @@ function App({ db }: { db: Store }) {
   const container = useRef<HTMLDivElement>(null),
     atlas = useRef<Atlas | null>(null),
     query = useRef<HTMLInputElement>(null)
-  const [sel, set] = useState(defaults('network')),
+  const [sel, set] = useState(() => defaults(location.hash === '#metro' ? 'metro' : 'network')),
     [back, setBack] = useState<Selection[]>([])
   const [ready, setReady] = useState(false),
     [fatal, setFatal] = useState(false)
@@ -163,7 +176,33 @@ function App({ db }: { db: Store }) {
   const [multi, colorMode] = useState(true)
   const { route, mode, scope, tab, dir } = sel
   const view = useMemo(() => db.view(sel), [db, sel])
-  const results = useMemo(() => db.search(q), [q, db])
+  const results = useMemo(() => {
+    const found = db.search(q)
+    if (!view.metro || !norm(q)) return found
+    const stations = view.metro.stations
+      .map((a) => a.station)
+      .filter((s) => norm(s.name).includes(norm(q)) || norm(s.ref) === norm(q))
+    return [
+      ...stations.map((s): Item => ({
+        kind: 'stop',
+        id: s.id,
+        title: s.name,
+        subtitle: 'Metro số 1 · Xem trạm và tuyến buýt',
+        xy: s.xy,
+      })),
+      ...found.filter((v) => v.kind !== 'stop' || !stations.some((s) => v.id === s.id)),
+    ].slice(0, 15)
+  }, [q, db, view.metro])
+  useEffect(() => {
+    const target = mode === 'metro' ? '#metro' : ''
+    if (location.hash !== target)
+      window.history.replaceState(null, '', location.pathname + location.search + target)
+  }, [mode])
+  useEffect(() => {
+    const onHash = () => home(location.hash === '#metro' ? 'metro' : 'network')
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
   const notify = (t: string) => {
     setMsg(t)
     clearTimeout(timer.current)
@@ -204,13 +243,23 @@ function App({ db }: { db: Store }) {
   }
   function home(m: Mode) {
     go(defaults(m), 'reset')
-    atlas.current?.home()
+    if (m !== 'metro') atlas.current?.home()
+  }
+  function metroChange(values: Partial<Selection>) {
+    cancel()
+    clearDetail()
+    collapse(false)
+    setPopup('')
+    search('')
+    if (values.walkingTo || values.station || values.tab === 'stops') setMobile(false)
+    set({ ...sel, ...values })
+    if (values.walkingTo) setLayers({ ...layers, stops: true })
   }
   function previous() {
     const last = back.at(-1) ?? defaults(mode === 'area' ? 'network' : mode)
     go(last, 'back')
     if (last.scope) atlas.current?.fit(last.scope.geometry)
-    else if (!last.route) atlas.current?.home()
+    else if (!last.route && last.mode !== 'metro') atlas.current?.home()
   }
   function switchTab(t: string) {
     const next = { ...sel, tab: t, filter: '' }
@@ -226,6 +275,17 @@ function App({ db }: { db: Store }) {
     clearDetail()
   }
   function pick(v: Pick, fly = true) {
+    if (
+      v.kind === 'station' ||
+      (mode === 'metro' && !route && v.kind === 'stop' && db.s.get(v.id)?.routes.includes('MRT1'))
+    ) {
+      metroChange({ station: v.id, walkingTo: undefined, tab: 'stops' })
+      return
+    }
+    if (v.kind === 'stop' && view.metro?.walks.some((w) => w.stop === v.id)) {
+      metroChange({ walkingTo: v.id, tab: 'stops' })
+      return
+    }
     if (v.kind === 'route') {
       const r = db.r.get(v.id)
       const tc = r?.code === '08' && /^(?:tuyen)?0?8tc$/.test(norm(q).replaceAll(' ', ''))
@@ -314,6 +374,8 @@ function App({ db }: { db: Store }) {
           setPopup('')
           query.current?.blur()
         } else if (chosen || junction.length) clearDetail()
+        else if (view.metro?.walk) metroChange({ walkingTo: undefined })
+        else if (view.metro?.current) metroChange({ station: undefined, tab: 'stops' })
         else if (route || scope) previous()
       }
       if (e.key === '/' && !(e.target instanceof HTMLInputElement)) {
@@ -336,7 +398,8 @@ function App({ db }: { db: Store }) {
     setPopup('')
     setBusy('Đang xuất dữ liệu…')
     try {
-      await exportView(fmt, sel, view)
+      if (view.metro) await exportMetro(fmt, db, view.metro)
+      else await exportView(fmt, sel, view)
     } catch {
       notify('Chưa xuất được tệp. Hãy thử lại.')
     } finally {
@@ -496,7 +559,9 @@ function App({ db }: { db: Store }) {
       setWidth(Math.min(innerWidth * 0.55, Math.max(356, innerWidth - (e as PointerEvent).clientX)))
     }
     el.addEventListener('pointermove', move)
-    el.addEventListener('lostpointercapture', () => el.removeEventListener('pointermove', move), { once: true })
+    el.addEventListener('lostpointercapture', () => el.removeEventListener('pointermove', move), {
+      once: true,
+    })
   }
   const ink = (code: string) => (multi ? db.r.get(code)?.color || '#006e64' : '#006e64')
   const tagStyle = (code: string) => ({
@@ -553,7 +618,9 @@ function App({ db }: { db: Store }) {
               <Search />
               <input
                 aria-label="Tìm tuyến, trạm, địa bàn, trục đường"
-                placeholder="Tìm tuyến, trạm, phường xã, trục đường…"
+                placeholder={
+                  view.metro ? 'Tìm ga metro, tuyến buýt, trạm…' : 'Tìm tuyến, trạm, phường xã, trục đường…'
+                }
                 ref={query}
                 value={q}
                 onFocus={() => setPopup('search')}
@@ -566,7 +633,10 @@ function App({ db }: { db: Store }) {
                   if (e.key === 'Enter' && results[focus]) selectResult(results[focus])
                   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                     e.preventDefault()
-                    const n = Math.max(0, Math.min(results.length - 1, focus + (e.key === 'ArrowDown' ? 1 : -1)))
+                    const n = Math.max(
+                      0,
+                      Math.min(results.length - 1, focus + (e.key === 'ArrowDown' ? 1 : -1)),
+                    )
                     setFocus(n)
                     document.getElementById('result' + n)?.scrollIntoView({ block: 'nearest' })
                   }
@@ -689,7 +759,8 @@ function App({ db }: { db: Store }) {
                     <button
                       key={k}
                       disabled={
-                        (k === 'volume' && !!route) ||
+                        (k === 'volume' && (!!route || !!view.metro)) ||
+                        ((k === 'network' || k === 'stops') && !!view.metro && !sel.station) ||
                         (k === 'stops' && isRoad && !scope) ||
                         (k === 'wards' && mode === 'wards' && !scope)
                       }
@@ -742,7 +813,14 @@ function App({ db }: { db: Store }) {
               </button>
             </div>
             <div className="floating">
-              <button title="Về trung tâm" onClick={() => atlas.current?.home()}>
+              <button
+                title={view.metro ? 'Xem toàn tuyến metro' : 'Về trung tâm'}
+                onClick={() =>
+                  view.metro
+                    ? metroChange({ station: undefined, walkingTo: undefined, tab: 'stops' })
+                    : atlas.current?.home()
+                }
+              >
                 <House />
               </button>
               <button
@@ -750,7 +828,8 @@ function App({ db }: { db: Store }) {
                 onClick={() => {
                   const a = atlas.current
                   if (!a) return
-                  if (scope) a.fit(scope.geometry)
+                  if (view.metro) a.fitMetro(view.metro)
+                  else if (scope) a.fit(scope.geometry)
                   else if (route)
                     a.fit({ type: 'MultiLineString', coordinates: view.variants.map((v) => v.coords) })
                   else
@@ -771,7 +850,26 @@ function App({ db }: { db: Store }) {
             </div>
           </div>
           <div className="legend floating">
-            {route ? (
+            {view.metro ? (
+              <>
+                <span>
+                  <i className="swatch" style={{ borderColor: '#2256ab' }} />
+                  Metro số 1
+                </span>
+                {view.metro.current && layers.stops && (
+                  <span>
+                    <i className="stopIcon" />
+                    Trạm buýt
+                  </span>
+                )}
+                {view.metro.walk && (
+                  <span>
+                    <i className="walkDash" />
+                    Đi bộ
+                  </span>
+                )}
+              </>
+            ) : route ? (
               <span>
                 <i className="swatch" style={{ borderColor: ink(route.code) }} />
                 {trip?.out ? 'Lượt đi' : 'Lượt về'}
@@ -934,255 +1032,280 @@ function App({ db }: { db: Store }) {
           >
             <i />
           </button>
-          <div className="sideHead">
-            <div className="title">
-              {(route || scope) && (
-                <button aria-label="Quay lại" onClick={previous}>
-                  <ArrowLeft />
-                </button>
-              )}
-              <h1>{title}</h1>
-              <div className="toolSlot export" data-menu>
-                <button title="Xuất dữ liệu" aria-label="Xuất dữ liệu" onClick={() => trigger('export')}>
-                  <Download />
-                </button>
-                {popup === 'export' && (
-                  <div className="drop tools">
-                    <label>Xuất theo phạm vi</label>
-                    <button onClick={() => exportNow('xlsx')}>
-                      <FileSpreadsheet />
-                      Excel (.xlsx)
+          {view.metro ? (
+            <MetroPanel
+              db={db}
+              view={view}
+              sel={sel}
+              change={metroChange}
+              route={(id) => pick({ kind: 'route', id })}
+              hover={(id) => atlas.current?.hover(id)}
+              ink={ink}
+              toggle={() => trigger('export')}
+              menu={popup === 'export'}
+              download={exportNow}
+            />
+          ) : (
+            <>
+              <div className="sideHead">
+                <div className="title">
+                  {(route || scope) && (
+                    <button aria-label="Quay lại" onClick={previous}>
+                      <ArrowLeft />
                     </button>
-                    <button onClick={() => exportNow('geojson')}>
-                      <FileJson />
-                      GeoJSON
+                  )}
+                  <h1>{title}</h1>
+                  <div className="toolSlot export" data-menu>
+                    <button title="Xuất dữ liệu" aria-label="Xuất dữ liệu" onClick={() => trigger('export')}>
+                      <Download />
                     </button>
-                    <small>
-                      Gồm toàn bộ trạm và vé trong phạm vi. Tuyến xuất cả lộ trình theo bộ lọc loại hình.
-                    </small>
+                    {popup === 'export' && (
+                      <div className="drop tools">
+                        <label>Xuất theo phạm vi</label>
+                        <button onClick={() => exportNow('xlsx')}>
+                          <FileSpreadsheet />
+                          Excel (.xlsx)
+                        </button>
+                        <button onClick={() => exportNow('geojson')}>
+                          <FileJson />
+                          GeoJSON
+                        </button>
+                        <small>
+                          Gồm toàn bộ trạm và vé trong phạm vi. Tuyến xuất cả lộ trình theo bộ lọc loại hình.
+                        </small>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                {route ? (
+                  <>
+                    <p className="rName">{route.name}</p>
+                    <div className="dirs">
+                      {route.variants.map((v, i) => (
+                        <button
+                          title={v.name}
+                          key={v.key}
+                          className={dir === i ? 'active' : ''}
+                          onClick={() => go({ ...sel, dir: i }, 'stay')}
+                        >
+                          <i className="swatch" style={{ borderColor: ink(route.code) }} />
+                          {v.raw === '08_TC'
+                            ? '08 TC'
+                            : route.variants.length > 2 && route.code !== '08'
+                              ? 'Nhánh ' + (i + 1)
+                              : v.out
+                                ? 'Lượt đi'
+                                : 'Lượt về'}
+                        </button>
+                      ))}
+                    </div>
+                    <small className="direction">{trip?.name.replace(/^Lượt (đi|về)\s*:\s*/i, '')}</small>
+                  </>
+                ) : null}
+                {scope?.area && (
+                  <div className="areaMeta">
+                    {num(scope.area, 3)} km² · {scope.wardIds?.length} địa bàn{' '}
+                    <button onClick={() => trigger('wardList')} data-menu>
+                      Xem danh sách
+                    </button>
                   </div>
                 )}
+                {isRoad && scope?.parent === 'VD2' && (
+                  <select
+                    className="segments"
+                    value={scope.id}
+                    onChange={(e) =>
+                      go({ ...sel, scope: db.roads.find((r) => r.id === e.target.value) }, 'stay')
+                    }
+                  >
+                    {db.roads
+                      .filter((a) => a.parent === 'VD2')
+                      .map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                  </select>
+                )}
+                <div className="stats">
+                  {stats.map(([v, k]) => (
+                    <div key={k} title={k === 'Lượt vé/ngày' ? 'Bình quân 61 ngày · ' + period : String(v)}>
+                      <b>{v}</b>
+                      <span>{k}</span>
+                    </div>
+                  ))}
+                </div>
+                {route ? (
+                  <details className="routeInfo">
+                    <summary>
+                      <Clock3 />
+                      {trip?.time || 'Chưa có giờ hoạt động'} <span>Thông tin tuyến</span>
+                      <ChevronDown />
+                    </summary>
+                    <p>
+                      {route.type} · {trip?.freq ? 'Giãn cách ' + trip.freq + ' phút' : 'Chưa có giãn cách'}
+                    </p>
+                    <p>{route.org}</p>
+                    <p>{trip?.wards?.map((id) => db.w.get(id)?.name).join(' · ')}</p>
+                  </details>
+                ) : isRoad && scope ? (
+                  <small className="notice">
+                    {tab === 'stops'
+                      ? 'Trạm tham khảo cách trục tối đa 25 m, có tuyến chạy dọc trục.'
+                      : 'Bảng có ' + view.routes.length + ' tuyến. Độ dài cộng các lượt trên trục.'}
+                    {scope.review ? ' Còn ' + scope.review + ' vị trí vé cần rà soát.' : ''}
+                  </small>
+                ) : scope ? (
+                  <small className="notice">
+                    {view.routes.length - view.served.length} tuyến chỉ đi qua · Độ dài cộng các biến thể
+                  </small>
+                ) : null}
               </div>
-            </div>
-            {route ? (
-              <>
-                <p className="rName">{route.name}</p>
-                <div className="dirs">
-                  {route.variants.map((v, i) => (
-                    <button
-                      title={v.name}
-                      key={v.key}
-                      className={dir === i ? 'active' : ''}
-                      onClick={() => go({ ...sel, dir: i }, 'stay')}
-                    >
-                      <i className="swatch" style={{ borderColor: ink(route.code) }} />
-                      {v.raw === '08_TC'
-                        ? '08 TC'
-                        : route.variants.length > 2 && route.code !== '08'
-                          ? 'Nhánh ' + (i + 1)
-                          : v.out
-                            ? 'Lượt đi'
-                            : 'Lượt về'}
+              {tabs.length > 1 && (
+                <div className="tabs">
+                  {tabs.map((t) => (
+                    <button key={t} onClick={() => switchTab(t)} className={tab === t ? 'active' : ''}>
+                      {labels[t]} <span>{num(sets[t].length)}</span>
                     </button>
                   ))}
                 </div>
-                <small className="direction">{trip?.name.replace(/^Lượt (đi|về)\s*:\s*/i, '')}</small>
-              </>
-            ) : null}
-            {scope?.area && (
-              <div className="areaMeta">
-                {num(scope.area, 3)} km² · {scope.wardIds?.length} địa bàn{' '}
-                <button onClick={() => trigger('wardList')} data-menu>
-                  Xem danh sách
-                </button>
-              </div>
-            )}
-            {isRoad && scope?.parent === 'VD2' && (
-              <select
-                className="segments"
-                value={scope.id}
-                onChange={(e) => go({ ...sel, scope: db.roads.find((r) => r.id === e.target.value) }, 'stay')}
-              >
-                {db.roads
-                  .filter((a) => a.parent === 'VD2')
-                  .map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-              </select>
-            )}
-            <div className="stats">
-              {stats.map(([v, k]) => (
-                <div key={k} title={k === 'Lượt vé/ngày' ? 'Bình quân 61 ngày · ' + period : String(v)}>
-                  <b>{v}</b>
-                  <span>{k}</span>
-                </div>
-              ))}
-            </div>
-            {route ? (
-              <details className="routeInfo">
-                <summary>
-                  <Clock3 />
-                  {trip?.time || 'Chưa có giờ hoạt động'} <span>Thông tin tuyến</span>
-                  <ChevronDown />
-                </summary>
-                <p>
-                  {route.type} · {trip?.freq ? 'Giãn cách ' + trip.freq + ' phút' : 'Chưa có giãn cách'}
-                </p>
-                <p>{route.org}</p>
-                <p>{trip?.wards?.map((id) => db.w.get(id)?.name).join(' · ')}</p>
-              </details>
-            ) : isRoad && scope ? (
-              <small className="notice">
-                {tab === 'stops'
-                  ? 'Trạm tham khảo cách trục tối đa 25 m, có tuyến chạy dọc trục.'
-                  : 'Bảng có ' + view.routes.length + ' tuyến. Độ dài cộng các lượt trên trục.'}
-                {scope.review ? ' Còn ' + scope.review + ' vị trí vé cần rà soát.' : ''}
-              </small>
-            ) : scope ? (
-              <small className="notice">
-                {view.routes.length - view.served.length} tuyến chỉ đi qua · Độ dài cộng các biến thể
-              </small>
-            ) : null}
-          </div>
-          {tabs.length > 1 && (
-            <div className="tabs">
-              {tabs.map((t) => (
-                <button key={t} onClick={() => switchTab(t)} className={tab === t ? 'active' : ''}>
-                  {labels[t]} <span>{num(sets[t].length)}</span>
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="filterBar">
-            <div>
-              <Search />
-              <input
-                aria-label="Lọc danh sách"
-                placeholder={
-                  tab === 'routes'
-                    ? 'Lọc mã, tên tuyến…'
-                    : tab === 'tickets'
-                      ? 'Lọc vị trí vé…'
-                      : 'Lọc danh sách…'
-                }
-                value={filter}
-                onChange={(e) => {
-                  find(e.target.value)
-                  setPage(0)
-                }}
-              />
-              {filter && (
-                <button
-                  onClick={() => {
-                    find('')
-                    setPage(0)
-                  }}
-                  aria-label="Bỏ lọc"
-                >
-                  <X />
-                </button>
               )}
-            </div>
-            {tab === 'routes' && (
-              <div className="select">
-                <SlidersHorizontal />
-                <select
-                  aria-label="Loại tuyến"
-                  value={sel.filter}
-                  onChange={(e) => {
-                    set({ ...sel, filter: e.target.value })
-                    setPage(0)
-                  }}
-                >
-                  <option value="">Tất cả</option>
-                  {[
-                    ...(scope && !isRoad ? ['Có trạm', 'Chỉ đi qua'] : []),
-                    'Có trợ giá',
-                    'Không trợ giá',
-                    'Buýt nhanh',
-                    'Học sinh',
-                    'Du lịch',
-                    'Metro',
-                    'Buýt sông',
-                  ].map((f) => (
-                    <option key={f}>{f}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {tab === 'tickets' && <small>Bình quân 61 ngày</small>}
-          </div>
-          <div className={'thead ' + tab}>
-            <button onClick={() => sortOn('title')}>
-              {tab === 'routes'
-                ? 'Mã · Tên tuyến'
-                : tab === 'tickets'
-                  ? 'Vị trí ghi nhận vé'
-                  : tab === 'stops'
-                    ? 'Điểm dừng'
-                    : labels[tab]}{' '}
-              {sortIcon('title')}
-            </button>
-            <button onClick={() => sortOn('value')}>
-              {tab === 'routes' ? (isRoad ? 'Km' : 'Trạm') : tab === 'tickets' ? 'Vé/ngày' : 'Tuyến'}{' '}
-              {sortIcon('value')}
-            </button>
-          </div>
-          <div
-            className="rows"
-            key={mode + tab + page + scope?.id + route?.code + dir + filter + sort + sel.filter}
-          >
-            {cut.map((r) => (
-              <button
-                className={'row ' + r.k + (chosen?.kind === r.k && chosen?.id === r.id ? ' selected' : '')}
-                key={r.k + r.id + '-' + r.x}
-                onClick={() => pick({ kind: r.k, id: r.id })}
-                onMouseEnter={() => tip(r.code)}
-                onMouseLeave={() => r.code && atlas.current?.hover()}
-              >
-                {r.code ? (
-                  <b className="badge" style={tagStyle(r.code)}>
-                    {r.code}
-                  </b>
-                ) : route ? (
-                  <i className="idx">{r.x + 1}</i>
-                ) : r.k === 'ticket' ? (
-                  <i className={'dot d' + levels.filter((v) => dailyAverage(r.value) >= v).length} />
-                ) : r.k === 'stop' ? (
-                  <MapPin />
-                ) : r.k === 'road' ? (
-                  <Waypoints />
-                ) : (
-                  <MapPinned />
+              <div className="filterBar">
+                <div>
+                  <Search />
+                  <input
+                    aria-label="Lọc danh sách"
+                    placeholder={
+                      tab === 'routes'
+                        ? 'Lọc mã, tên tuyến…'
+                        : tab === 'tickets'
+                          ? 'Lọc vị trí vé…'
+                          : 'Lọc danh sách…'
+                    }
+                    value={filter}
+                    onChange={(e) => {
+                      find(e.target.value)
+                      setPage(0)
+                    }}
+                  />
+                  {filter && (
+                    <button
+                      onClick={() => {
+                        find('')
+                        setPage(0)
+                      }}
+                      aria-label="Bỏ lọc"
+                    >
+                      <X />
+                    </button>
+                  )}
+                </div>
+                {tab === 'routes' && (
+                  <div className="select">
+                    <SlidersHorizontal />
+                    <select
+                      aria-label="Loại tuyến"
+                      value={sel.filter}
+                      onChange={(e) => {
+                        set({ ...sel, filter: e.target.value })
+                        setPage(0)
+                      }}
+                    >
+                      <option value="">Tất cả</option>
+                      {[
+                        ...(scope && !isRoad ? ['Có trạm', 'Chỉ đi qua'] : []),
+                        'Có trợ giá',
+                        'Không trợ giá',
+                        'Buýt nhanh',
+                        'Học sinh',
+                        'Du lịch',
+                        'Metro',
+                        'Buýt sông',
+                      ].map((f) => (
+                        <option key={f}>{f}</option>
+                      ))}
+                    </select>
+                  </div>
                 )}
-                <span className="rowText">
-                  <b>{r.title}</b>
-                  <small>{r.sub}</small>
-                  {r.k === 'ticket' && <i style={{ width: (100 * r.value) / maxTotal + '%' }} />}
-                </span>
-                <span className="val">{r.k === 'ticket' ? formatDaily(r.value) : num(r.value, 2)}</span>
-                <ChevronRight />
-              </button>
-            ))}
-            {!cut.length && <div className="empty">Không có kết quả trong phạm vi này.</div>}
-          </div>
-          <footer>
-            <div>
-              <span>
-                {table.length ? page * step + 1 : 0}–{Math.min(table.length, (page + 1) * step)} /{' '}
-                {num(table.length)}
-              </span>
-              <button aria-label="Trang trước" disabled={!page} onClick={() => setPage(page - 1)}>
-                <ChevronLeft />
-              </button>
-              <button aria-label="Trang sau" disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)}>
-                <ChevronRight />
-              </button>
-            </div>
-            <small className="fresh">Vé bình quân · T10–11/2026</small>
-          </footer>
+                {tab === 'tickets' && <small>Bình quân 61 ngày</small>}
+              </div>
+              <div className={'thead ' + tab}>
+                <button onClick={() => sortOn('title')}>
+                  {tab === 'routes'
+                    ? 'Mã · Tên tuyến'
+                    : tab === 'tickets'
+                      ? 'Vị trí ghi nhận vé'
+                      : tab === 'stops'
+                        ? 'Điểm dừng'
+                        : labels[tab]}{' '}
+                  {sortIcon('title')}
+                </button>
+                <button onClick={() => sortOn('value')}>
+                  {tab === 'routes' ? (isRoad ? 'Km' : 'Trạm') : tab === 'tickets' ? 'Vé/ngày' : 'Tuyến'}{' '}
+                  {sortIcon('value')}
+                </button>
+              </div>
+              <div
+                className="rows"
+                key={mode + tab + page + scope?.id + route?.code + dir + filter + sort + sel.filter}
+              >
+                {cut.map((r) => (
+                  <button
+                    className={
+                      'row ' + r.k + (chosen?.kind === r.k && chosen?.id === r.id ? ' selected' : '')
+                    }
+                    key={r.k + r.id + '-' + r.x}
+                    onClick={() => pick({ kind: r.k, id: r.id })}
+                    onMouseEnter={() => tip(r.code)}
+                    onMouseLeave={() => r.code && atlas.current?.hover()}
+                  >
+                    {r.code ? (
+                      <b className="badge" style={tagStyle(r.code)}>
+                        {r.code}
+                      </b>
+                    ) : route ? (
+                      <i className="idx">{r.x + 1}</i>
+                    ) : r.k === 'ticket' ? (
+                      <i className={'dot d' + levels.filter((v) => dailyAverage(r.value) >= v).length} />
+                    ) : r.k === 'stop' ? (
+                      <MapPin />
+                    ) : r.k === 'road' ? (
+                      <Waypoints />
+                    ) : (
+                      <MapPinned />
+                    )}
+                    <span className="rowText">
+                      <b>{r.title}</b>
+                      <small>{r.sub}</small>
+                      {r.k === 'ticket' && <i style={{ width: (100 * r.value) / maxTotal + '%' }} />}
+                    </span>
+                    <span className="val">{r.k === 'ticket' ? formatDaily(r.value) : num(r.value, 2)}</span>
+                    <ChevronRight />
+                  </button>
+                ))}
+                {!cut.length && <div className="empty">Không có kết quả trong phạm vi này.</div>}
+              </div>
+              <footer>
+                <div>
+                  <span>
+                    {table.length ? page * step + 1 : 0}–{Math.min(table.length, (page + 1) * step)} /{' '}
+                    {num(table.length)}
+                  </span>
+                  <button aria-label="Trang trước" disabled={!page} onClick={() => setPage(page - 1)}>
+                    <ChevronLeft />
+                  </button>
+                  <button
+                    aria-label="Trang sau"
+                    disabled={page + 1 >= pageCount}
+                    onClick={() => setPage(page + 1)}
+                  >
+                    <ChevronRight />
+                  </button>
+                </div>
+                <small className="fresh">Vé bình quân · T10–11/2026</small>
+              </footer>
+            </>
+          )}
         </aside>
       </main>
       {popup === 'wardList' && (
@@ -1205,7 +1328,12 @@ function App({ db }: { db: Store }) {
     </div>
   )
 }
-fetch('/data/network.json?v=2')
-  .then((r) => r.json())
-  .then((data) => root.render(<App db={new Store(data)} />))
+Promise.all(
+  ['/data/network.json?v=2', '/data/metro.json?v=1'].map(async (path) => {
+    const res = await fetch(path)
+    if (!res.ok) throw Error('Data unavailable')
+    return res.json()
+  }),
+)
+  .then(([data, metro]) => root.render(<App db={new Store({ ...data, metro })} />))
   .catch(() => root.render(<div className="fatal">Không đọc được dữ liệu. Vui lòng tải lại trang.</div>))

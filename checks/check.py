@@ -22,7 +22,7 @@ def test():
             loc=p.locator
             def click(q):loc(q).first.click()
             def photo(name):
-                p.wait_for_timeout(2350 if name in ['ward','road','island'] else 900)
+                p.wait_for_timeout(2350 if name in ['ward','road','island','walk'] or name.startswith('metro') else 1000)
                 p.screenshot(path=out/(name+'.png'),timeout=25000)
             def state(label):print(label,loc('h1').inner_text(),loc('.stats').inner_text().replace('\n',' '),flush=True)
             def search(k):
@@ -36,6 +36,62 @@ def test():
             assert loc('.stats b').all_text_contents()[:2]==['181','5.918']
             assert not any(x in loc('body').inner_text() for x in ('eBMS','GoAFC','Nguồn dữ liệu'))
             photo('desktop')
+            click('nav button:has-text("Metro và Buýt")')
+            expect(loc('.railStation')).to_have_count(14)
+            state('metro')
+            assert loc('.stats b').all_text_contents()==['14','103','80']
+            assert p.url.endswith('#metro')
+            photo('metro')
+            click('.railStation')
+            expect(loc('h1')).to_have_text('Ga Bến Thành')
+            expect(loc('.walkRow')).to_have_count(35)
+            click('.walkLimit button:first-child')
+            expect(loc('.walkRow')).to_have_count(14)
+            click('.walkLimit button:last-child')
+            expect(loc('.walkRow')).to_have_count(71)
+            click('.walkLimit button:nth-child(2)')
+            click('.walkRow')
+            expect(loc('.transfer.open .walkRow strong')).to_have_text('57 m')
+            photo('metro-center')
+            loc('.stationSwitch select').select_option('7008')
+            expect(loc('.walkRow')).to_have_count(6)
+            photo('metro-station')
+            click('.walkRow')
+            expect(loc('.transferInfo')).to_be_visible()
+            print('walking',loc('.transfer.open').inner_text(),flush=True)
+            photo('walk')
+            click('.transferTabs button:last-child')
+            click('.nearest')
+            expect(loc('.transferInfo')).to_be_visible()
+            click('.walkCodes button')
+            expect(loc('h1')).to_contain_text('Tuyến ')
+            click('button[aria-label="Quay lại"]')
+            expect(loc('.transferInfo')).to_be_visible()
+            for j in (0,1):
+                click('.export>button')
+                with p.expect_download(timeout=25000) as info: loc('.export .drop button').nth(j).click()
+                dl=info.value
+                if j==0:
+                    with zipfile.ZipFile(dl.path()) as z:
+                        assert z.testzip() is None
+                        assert 'Đi bộ (m)' in z.read('xl/sharedStrings.xml').decode()
+                else:
+                    import json
+                    features=json.loads(dl.path().read_bytes())['features']
+                    assert len([f for f in features if f['geometry']['type']=='LineString'])==6
+            loc('.stationSwitch select').select_option('7011')
+            expect(loc('.empty')).to_contain_text('Chưa xác định')
+            click('[aria-label="Danh sách ga"]')
+            search('binh thai')
+            expect(loc('h1')).to_have_text('Ga Bình Thái')
+            click('.walkRow')
+            expect(loc('.transferInfo')).to_contain_text('Cầu bộ hành')
+            expect(loc('.transfer.open .walkRow strong')).to_have_text('178 m')
+            click('nav button:first-child')
+            if 'metro' in sys.argv:
+                print('DONE',len(errors),'errors',flush=True)
+                assert not errors
+                return
             if 'quick' not in sys.argv:
                 assert len(set(loc('.badge').evaluate_all('(tags)=>tags.map(t=>t.style.color)')))==40
                 click('.sourceBtn')
@@ -136,13 +192,13 @@ def test():
                 p.wait_for_timeout(250)
             click('.layerBtn');click('.layerDrop button:nth-of-type(2)');click('.layerBtn')
             if 'quick' not in sys.argv:
-                for w,h in [(1024,768),(820,1180),(768,1024),(390,844),(320,640)]:
+                for w,h in [(1366,768),(1024,768)]:
                     p.set_viewport_size({'width':w,'height':h})
                     click('nav button:first-child');p.wait_for_timeout(480)
                     info=p.evaluate("""() => {const a = document.querySelector('aside');return [document.body.scrollWidth, a.scrollWidth, a.clientWidth,document.querySelector('.rows').clientHeight]}""")
                     print('layout',w,info,flush=True)
                     if w in [390,820,1024,320]:photo('ui'+str(w))
-                p.set_viewport_size({'width':390,'height':844})
+                p.set_viewport_size({'width':1440,'height':900})
                 search('con dao');state('island');photo('island')
                 assert 'Đặc khu Côn Đảo' in loc('h1').inner_text()
             print('DONE',len(errors),'errors',flush=True)

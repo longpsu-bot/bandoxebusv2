@@ -61,6 +61,7 @@ export class Atlas {
   onReady: () => void = () => {}
   onFail: () => void = () => {}
   resize: ResizeObserver
+  fitTimer?: number
   constructor(
     el: HTMLDivElement,
     public store: Store,
@@ -90,6 +91,11 @@ export class Atlas {
     el.appendChild(this.tooltip)
     this.resize = new ResizeObserver(() => {
       m.resize()
+      clearTimeout(this.fitTimer)
+      if (this.lastView?.metro)
+        this.fitTimer = window.setTimeout(() => {
+          if (this.lastView?.metro && !this.tool) this.fitMetro(this.lastView.metro, 0)
+        }, 160)
     })
     this.resize.observe(el)
     m.on('load', () => {
@@ -121,9 +127,11 @@ export class Atlas {
       }
       this.hover(v.kind === 'route' ? v.id : undefined)
       let text = ''
+      if (v.kind === 'station') text = store.s.get(v.id)!.name
       if (v.kind === 'stop') {
         const s = store.s.get(v.id)!
-        text = s.name + ' · ' + s.routes.length + ' mã tuyến'
+        const walk = this.lastView?.metro?.walks.find((w) => w.stop === s.id)
+        text = s.name + ' · ' + (walk ? num(walk.m) + ' m đi bộ' : s.routes.length + ' mã tuyến')
       }
       if (v.kind === 'ticket') {
         const t = store.t[v.id]
@@ -178,6 +186,9 @@ export class Atlas {
           ? ['axis']
           : [
               'marker',
+              'station',
+              'stationName',
+              'walkEnd',
               'ticketCluster',
               'stopCluster',
               'tickets',
@@ -212,17 +223,21 @@ export class Atlas {
           ]
         }
         const kind =
-          key === 'wardsFill'
-            ? 'ward'
-            : key === 'axis'
-              ? 'road'
-              : key === 'stops'
-                ? 'stop'
-                : key === 'tickets'
-                  ? 'ticket'
-                  : key === 'marker'
-                    ? a[0].properties.kind
-                    : 'route'
+          key === 'station' || key === 'stationName'
+            ? 'station'
+            : key === 'walkEnd'
+              ? 'stop'
+              : key === 'wardsFill'
+                ? 'ward'
+                : key === 'axis'
+                  ? 'road'
+                  : key === 'stops'
+                    ? 'stop'
+                    : key === 'tickets'
+                      ? 'ticket'
+                      : key === 'marker'
+                        ? a[0].properties.kind
+                        : 'route'
         return Array.from(new Set(a.map((i) => i.properties.key))).map((id) => ({ kind, id }))
       }
     }
@@ -262,6 +277,17 @@ export class Atlas {
     })
     source('pills', fc(badges))
     for (const id of ['scope', 'focus', 'axes', 'pin', 'outside']) source(id)
+    source('rail', fc([ft(line(this.store.r.get('MRT1')!.variants[0].coords))]))
+    source(
+      'railStops',
+      fc(
+        d.metro.map((a) => {
+          const st = this.store.s.get(a.station)!
+          return ft(pt(st.xy), { key: st.id, n: st.name.replace(/^Ga /, '') })
+        }),
+      ),
+    )
+    source('walk', fc([]), { maxzoom: 18, tolerance: 0 })
     source('stop', fc([]), { cluster: true, clusterMaxZoom: 10, clusterRadius: 17 })
     source('volume', fc([]), {
       cluster: true,
@@ -270,7 +296,9 @@ export class Atlas {
       clusterProperties: { total: ['+', ['get', 'v']] },
     })
     add('zone', 'fill', 'city', { 'fill-color': '#e9eee9' })
-    add('terrain', 'fill', 'terrain', { 'fill-color': ['match', ['get', 'kind'], 'park', '#cfe4cf', '#acd7e7'] })
+    add('terrain', 'fill', 'terrain', {
+      'fill-color': ['match', ['get', 'kind'], 'park', '#cfe4cf', '#acd7e7'],
+    })
     add(
       'substreet',
       'line',
@@ -373,13 +401,26 @@ export class Atlas {
       { 'line-color': '#165b88', 'line-width': 2.5, 'line-dasharray': [4, 1.8] },
       round,
     )
+    add('railCase', 'line', 'rail', { 'line-color': '#fff', 'line-width': 8 }, round)
+    add('railLine', 'line', 'rail', { 'line-color': '#2256ab', 'line-width': 4.5 }, round)
+    add('walkCase', 'line', 'walk', { 'line-color': 'white', 'line-width': 8 }, round)
+    add(
+      'walkPath',
+      'line',
+      'walk',
+      { 'line-color': '#ba4307', 'line-width': 4.3, 'line-dasharray': [1.3, 1.35] },
+      round,
+    )
     add('stopHalo', 'circle', 'stop', {
       'circle-color': '#fff',
       'circle-radius': zoom(9, 2.5, 12, 4, 15, 6),
       'circle-stroke-width': 1,
       'circle-stroke-color': '#357c91',
     })
-    add('stops', 'circle', 'stop', { 'circle-color': '#12667a', 'circle-radius': zoom(9, 1.6, 12, 2.7, 15, 4) })
+    add('stops', 'circle', 'stop', {
+      'circle-color': '#12667a',
+      'circle-radius': zoom(9, 1.6, 12, 2.7, 15, 4),
+    })
     add('tickets', 'circle', 'volume', {
       'circle-color': [
         'step',
@@ -492,7 +533,62 @@ export class Atlas {
       { ...txt, 'text-anchor': 'top', 'text-offset': [0, 0.9], 'text-size': 11.5 },
       { minzoom: 14 },
     )
-    add('markerGlow', 'circle', 'pin', { 'circle-radius': 17, 'circle-color': '#1559aa', 'circle-opacity': 0.2 })
+    add('station', 'circle', 'railStops', {
+      'circle-radius': 6.2,
+      'circle-color': 'white',
+      'circle-stroke-color': '#2256ab',
+      'circle-stroke-width': 3,
+    })
+    add(
+      'stationName',
+      'symbol',
+      'railStops',
+      { ...halo, 'text-color': '#123e80', 'text-halo-width': 2.3 },
+      {
+        ...txt,
+        'text-font': ['Arial Bold'],
+        'text-size': 12,
+        'text-variable-anchor': ['left', 'right', 'bottom', 'top'],
+        'text-radial-offset': 1.1,
+        'text-padding': 3,
+      },
+    )
+    for (const key of ['walkCase', 'walkPath']) m.setFilter(key, ['==', ['geometry-type'], 'LineString'])
+    add('walkEnd', 'circle', 'walk', {
+      'circle-color': '#006256',
+      'circle-radius': 7,
+      'circle-stroke-width': 2.5,
+      'circle-stroke-color': 'white',
+    })
+    add('walkGate', 'circle', 'walk', {
+      'circle-color': '#ba4307',
+      'circle-radius': 6,
+      'circle-stroke-width': 2.5,
+      'circle-stroke-color': 'white',
+    })
+    m.setFilter('walkEnd', ['==', ['get', 'role'], 'destination'])
+    m.setFilter('walkGate', ['==', ['get', 'role'], 'gate'])
+    for (const src of ['gate', 'destination'])
+      add(
+        src + 'Label',
+        'symbol',
+        'walk',
+        { ...halo, 'text-color': src === 'gate' ? '#a13401' : '#00493d', 'text-halo-width': 2.4 },
+        {
+          ...txt,
+          'text-size': 12,
+          'text-font': ['Arial Bold'],
+          'text-variable-anchor': ['top', 'bottom', 'right', 'left'],
+          'text-radial-offset': 1.25,
+          'text-padding': 4,
+        },
+        { filter: ['==', ['get', 'role'], src] },
+      )
+    add('markerGlow', 'circle', 'pin', {
+      'circle-radius': 17,
+      'circle-color': '#1559aa',
+      'circle-opacity': 0.2,
+    })
     add('marker', 'circle', 'pin', {
       'circle-radius': 7,
       'circle-color': '#134b9b',
@@ -569,14 +665,17 @@ export class Atlas {
       { variants } = view
     const before = this.session
     const same = view === this.lastView
+    const priorMetro = this.lastView?.metro
+    const wasHovering = !!this.hovering
     this.session = sel
     this.lastView = view
     const wardMode = mode === 'wards' && !scope && !route
     const roadMode = mode === 'roads' && !route
-    const showV = layers.volume && !route
+    const metro = view.metro
+    const showV = layers.volume && !route && !metro
     const showS = layers.stops && (!roadMode || !!scope)
     const showRoutes = layers.network
-    const soft = wardMode || showV || roadMode || !!route
+    const soft = wardMode || showV || roadMode || !!route || !!metro
     this.show('network', showRoutes)
     this.show('networkCase', showRoutes && !soft)
     this.multi = multi
@@ -588,17 +687,56 @@ export class Atlas {
     m.setPaintProperty(
       'network',
       'line-color',
-      soft && (!scope || roadMode || sel.tab === 'tickets') ? '#6e9295' : multi ? ['get', 'color'] : '#008475',
+      !metro && soft && (!scope || roadMode || sel.tab === 'tickets')
+        ? '#6e9295'
+        : multi
+          ? ['get', 'color']
+          : '#008475',
     )
-    this.networkOpacity = route?.code
-      ? 0.09
-      : scope && !roadMode && sel.tab !== 'tickets'
-        ? 0.87
-        : soft
-          ? 0.29
-          : 0.86
+    this.networkOpacity = metro
+      ? metro.walk
+        ? 0.4
+        : 0.63
+      : route?.code
+        ? 0.09
+        : scope && !roadMode && sel.tab !== 'tickets'
+          ? 0.87
+          : soft
+            ? 0.29
+            : 0.86
     m.setPaintProperty('network', 'line-opacity', this.networkOpacity)
-    const codes = view.visible.map((r) => r.code)
+    const codes = metro?.walk
+      ? this.store.s.get(metro.walk.stop)!.routes.filter((c) => metro.current?.codes.has(c))
+      : view.visible.map((r) => r.code)
+    for (const id of ['railLine', 'railCase', 'station', 'stationName'])
+      this.show(id, !!metro && (id !== 'stationName' || layers.labels))
+    if (!same && (metro || before?.mode === 'metro')) {
+      const w = metro?.walk
+      const gate = w?.exit ? 'Lối ra ' + w.exit : 'Lối ra ga'
+      if (priorMetro?.walk !== w)
+        this.data(
+          'walk',
+          fc(
+            w
+              ? [
+                  ft(line(w.path)),
+                  ft(pt(w.path[0]), { n: gate, role: 'gate' }),
+                  ft(pt(w.path.at(-1)!), {
+                    n: this.store.s.get(w.stop)!.name + ' · ' + num(w.m) + ' m',
+                    key: w.stop,
+                    role: 'destination',
+                  }),
+                ]
+              : [],
+          ),
+        )
+      m.setPaintProperty('station', 'circle-radius', [
+        'case',
+        ['==', ['get', 'key'], sel.station ?? -1],
+        8.5,
+        5,
+      ])
+    }
     const key = JSON.stringify([!!route, codes])
     if (this.previousCodes !== key) {
       this.previousCodes = key
@@ -610,14 +748,19 @@ export class Atlas {
       m.setFilter('networkCase', f)
       m.setFilter('badge', f)
     }
-    if (!same) {
+    if (metro && priorMetro && wasHovering) this.data('focus', fc([]))
+    if (!same && !(metro && priorMetro)) {
       this.data(
         'focus',
         fc(variants.map((v) => ft(line(v.coords), { key: route?.code, out: v.out, color: route?.color }))),
       )
       this.data(
         'axes',
-        fc((roadMode ? (scope ? [scope] : this.store.mainRoads) : []).map((a) => ft(a.geometry, { key: a.id }))),
+        fc(
+          (roadMode ? (scope ? [scope] : this.store.mainRoads) : []).map((a) =>
+            ft(a.geometry, { key: a.id }),
+          ),
+        ),
       )
       this.data('scope', fc(scope && !roadMode ? [ft(scope.geometry)] : []))
       const mask: Geometry = {
@@ -639,7 +782,11 @@ export class Atlas {
       }
       this.data('outside', fc(mask.coordinates.length > 1 ? [ft(mask)] : []))
     }
-    const stopKey = route ? variants[0].key : scope || 'all'
+    const stopKey = route
+      ? variants[0].key
+      : metro
+        ? 'metro-' + sel.station + '-' + metro.limit
+        : scope || 'all'
     if (showS && this.lastStops !== stopKey) {
       this.lastStops = stopKey
       this.data('stop', fc([...new Set(view.stops)].map((s) => ft(pt(s.xy), { n: s.name, key: s.id }))))
@@ -655,14 +802,25 @@ export class Atlas {
     this.show('scopeBg', !this.tool)
     this.show('scopeLine', !this.tool)
     this.show('wardsBorder', layers.wards || wardMode)
-    this.show('wardNames', layers.labels)
+    this.show('wardNames', layers.labels && (!metro || !!metro.current))
     this.show('roadNames', layers.labels && layers.roads)
     this.show('badge', showRoutes && !soft && layers.labels)
     for (const l of ['substreet', 'streetEdge', 'street', 'principal']) this.show(l, layers.roads)
     for (const l of ['ticketCluster', 'ticketNumber', 'tickets']) this.show(l, showV)
     for (const l of ['stopCluster', 'stopNumber', 'stopHalo', 'stops', 'stopNames'])
       this.show(l, showS && (l !== 'stopNames' || layers.labels))
-    if (route && (route !== before?.route || sel.dir !== before?.dir))
+    if (
+      metro &&
+      (sel !== before || this.firstLoad) &&
+      (before?.mode !== 'metro' ||
+        before?.route ||
+        !sel.station ||
+        sel.station !== before?.station ||
+        sel.walkingTo !== before?.walkingTo ||
+        sel.limit !== before?.limit)
+    )
+      this.fitMetro(metro)
+    else if (route && (route !== before?.route || sel.dir !== before?.dir))
       this.fit({ type: 'MultiLineString', coordinates: variants.map((v) => v.coords) })
     else if (scope && scope !== before?.scope && mode !== 'area') this.fit(scope.geometry)
     else if (mode !== before?.mode && !scope && !route && !this.firstLoad) this.home()
@@ -692,10 +850,33 @@ export class Atlas {
       fc(r ? r.variants.map((v) => ft(line(v.coords), { key: c, out: v.out, color: r.color })) : []),
     )
   }
+  fitMetro(metro: NonNullable<View['metro']>, duration = 460) {
+    const station = metro.current?.station
+    const coords = station
+      ? [station.xy, ...(metro.walk ? metro.walk.path : metro.walks.flatMap((w) => w.path))]
+      : metro.stations.map((a) => a.station.xy)
+    const small = this.map.getContainer().offsetWidth < 560
+    const h = this.map.getContainer().clientHeight
+    this.map.fitBounds(bounds({ type: 'MultiPoint', coordinates: coords }) as LngLatBoundsLike, {
+      padding: {
+        top: Math.min(h * 0.38, small ? 78 : 100),
+        bottom: Math.min(h * 0.29, small ? 60 : 84),
+        left: small ? 44 : 110,
+        right: small ? 72 : 112,
+      },
+      maxZoom: metro.walk ? 17.7 : 16.1,
+      duration,
+    })
+  }
   fit(g: Geometry) {
     const small = this.map.getContainer().offsetWidth < 560
     this.map.fitBounds(bounds(g) as LngLatBoundsLike, {
-      padding: { top: small ? 68 : 95, bottom: small ? 48 : 78, left: small ? 24 : 58, right: small ? 45 : 65 },
+      padding: {
+        top: small ? 68 : 95,
+        bottom: small ? 48 : 78,
+        left: small ? 24 : 58,
+        right: small ? 45 : 65,
+      },
       maxZoom: 15,
       duration: 450,
     })
@@ -708,6 +889,7 @@ export class Atlas {
     })
   }
   destroy() {
+    clearTimeout(this.fitTimer)
     this.resize.disconnect()
     this.draw?.stop()
     this.map.remove()

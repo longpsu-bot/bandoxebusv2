@@ -61,8 +61,25 @@ export type Scope = {
   count?: number
   review?: number
 }
-export type Dataset = { routes: Route[]; wards: Scope[]; roads: Scope[]; tickets: Ticket[]; stops: Stop[] }
-export type Mode = 'network' | 'wards' | 'volume' | 'roads' | 'area'
+export type Walk = {
+  stop: number
+  path: XY[]
+  m: number
+  exit: string
+  stairs: boolean
+  bridge: boolean
+  linked: number
+}
+export type StationAccess = { station: number; walks: Walk[] }
+export type Dataset = {
+  metro: StationAccess[]
+  routes: Route[]
+  wards: Scope[]
+  roads: Scope[]
+  tickets: Ticket[]
+  stops: Stop[]
+}
+export type Mode = 'network' | 'wards' | 'volume' | 'roads' | 'area' | 'metro'
 export type Item = {
   kind: 'route' | 'stop' | 'ticket' | 'ward' | 'road'
   id: string | number
@@ -70,7 +87,17 @@ export type Item = {
   subtitle: string
   xy?: XY
 }
-export type Selection = { mode: Mode; scope?: Scope; route?: Route; dir: number; tab: string; filter: string }
+export type Selection = {
+  station?: number
+  limit?: number
+  walkingTo?: number
+  mode: Mode
+  scope?: Scope
+  route?: Route
+  dir: number
+  tab: string
+  filter: string
+}
 export type Visibility = {
   roads: boolean
   labels: boolean
@@ -157,7 +184,12 @@ export class Store {
     }
     for (const r of data.routes)
       add(
-        { kind: 'route', id: r.code, title: r.code, subtitle: r.name + (r.code === '08' ? ' · gồm 08 TC' : '') },
+        {
+          kind: 'route',
+          id: r.code,
+          title: r.code,
+          subtitle: r.name + (r.code === '08' ? ' · gồm 08 TC' : ''),
+        },
         'tuyến ' + r.code,
       )
     for (const w of data.wards) add({ kind: 'ward', id: w.id, title: nameOf(w), subtitle: 'Địa bàn' }, w.name)
@@ -216,16 +248,35 @@ export class Store {
       .slice(0, 15)
       .map((x) => x.item)
   }
+  transfers(sel: Selection) {
+    const limit = sel.limit ?? 500
+    const stations = this.data.metro.map(({ station, walks }) => {
+      const within = walks.filter((w) => w.m <= limit)
+      const codes = new Set(
+        within.flatMap((w) => this.s.get(w.stop)!.routes).filter((c) => c !== 'MRT1' && c !== 'SWB1'),
+      )
+      return { station: this.s.get(station)!, walks: within, codes, hasPath: walks.length > 0 }
+    })
+    const current = stations.find((a) => a.station.id === sel.station)
+    const walks = current?.walks || []
+    const walk = walks.find((w) => w.stop === sel.walkingTo)
+    return { limit, stations, current, walks, walk }
+  }
   view(sel: Selection) {
     const { scope, route, dir, filter } = sel
     let routes = this.data.routes,
       stops = this.data.stops,
       tickets = this.t
+    const metro = sel.mode === 'metro' && !route ? this.transfers(sel) : undefined
     const variants = route ? (dir === -1 ? route.variants : [route.variants[dir]]) : []
     if (route) {
       routes = [route]
       const ids = variants.flatMap((v) => v.stops)
       stops = (dir === -1 ? [...new Set(ids)] : ids).map((i) => this.s.get(i)!)
+      tickets = []
+    } else if (metro) {
+      routes = routes.filter((r) => metro.current?.codes.has(r.code))
+      stops = metro.walks.map((w) => this.s.get(w.stop)!)
       tickets = []
     } else if (scope) {
       routes = routes.filter((r) => Object.hasOwn(scope.km, r.code))
@@ -242,7 +293,7 @@ export class Store {
           : filter
             ? routes.filter((r) => category(r) === filter)
             : routes
-    return { routes, visible, served, serving, variants, stops, tickets, total: sum(tickets) }
+    return { routes, visible, served, serving, variants, stops, tickets, metro, total: sum(tickets) }
   }
 }
 export type View = ReturnType<Store['view']>

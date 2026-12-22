@@ -2,6 +2,15 @@
 
 Bản đồ tương tác tra cứu tuyến, điểm dừng, địa bàn, sản lượng vé và 30 trục đường của TP.HCM. Mỗi tuyến có một màu riêng. Di chuột lên một dòng để làm nổi tuyến trên bản đồ, chọn dòng để xem chi tiết. Dùng **Khoanh vùng** để vẽ, sửa hoặc xóa một vùng. Nút tải xuống xuất Excel hoặc GeoJSON theo phạm vi.
 
+## Metro và Buýt
+
+Mở [Metro và Buýt](https://bandoxebusv2.pages.dev/#metro) và chọn một trong 14 ga Metro số 1 trên bản đồ hoặc trong bảng. Chọn 300 m, 500 m, 800 m hoặc 1 km. Chọn trạm để xem lối ra, đường đi bộ và các tuyến dừng tại trạm. Trong danh sách tuyến, chọn khoảng cách để xem đường đến trạm gần nhất.
+
+- Ở mức mặc định 500 m, có 103 trạm và 80 tuyến buýt. Mỗi trạm và mỗi tuyến chỉ tính một lần trong tổng toàn tuyến metro. Một trạm có thể xuất hiện ở nhiều ga.
+- Quãng đường ước tính từ lối ra ga đến trạm theo mạng đi bộ có hướng. Thuật toán Dijkstra tìm đường ngắn nhất từ các lối ra đã xác định, tính cả cầu bộ hành, cầu thang và đoạn nối hai đầu. Thời gian chờ và di chuyển bên trong ga chưa được tính.
+- Đoạn nối từ lối ra đến mạng đi bộ dài tối đa 15 m, từ trạm đến mạng tối đa 35 m. Loại đoạn nối cắt rào, dải phân cách, đường trục đã đánh dấu, đường ray mặt đất hoặc mặt nước. Loại kết quả nếu tổng chiều dài các đoạn nối chiếm từ một nửa quãng đường trở lên.
+- Có đường đi đến trạm ở 13 ga. Ga Phước Long còn thiếu đoạn kết nối, nên chưa xác định được khoảng cách. Dữ liệu đường đi và lối ra có thể thiếu và chưa được kiểm tra toàn bộ ngoài thực địa.
+
 ## Dữ liệu và cách tính
 
 - Ngày 20/12/2026, toàn mạng có 182 mã. Tuyến 08 và lượt tăng cường 08 TC được tính chung nên bản đồ hiển thị 181 tuyến, gồm 179 tuyến xe buýt, 1 tuyến metro và 1 tuyến buýt sông. Tổng cộng có 340 lộ trình và 5.918 điểm dừng, bao gồm các đoạn liên tỉnh.
