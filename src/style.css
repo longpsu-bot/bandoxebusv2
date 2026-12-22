@@ -434,17 +434,43 @@ kbd {
   border-top: 2px dashed #607b72;
   border-radius: 0;
 }
-.dot,
-.stopIcon {
+.dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
   display: block;
   flex: none;
 }
-.stopIcon {
-  border: 2px solid #17677b;
+.pointIcon {
+  flex: none;
+  display: block;
+  object-fit: contain;
 }
+.placeLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: uppercase;
+}
+.legend .pointIcon {
+  margin-block: -3px;
+}
+.row.stop .idx {
+  background: transparent;
+  color: #5f7680;
+  min-width: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.row.stop .idx + .pointIcon {
+  margin-left: -6px;
+}
+.filterBar .select:has(.pointIcon) {
+  padding-left: 7px;
+}
+.filterBar .select:has(.pointIcon) select {
+  max-width: 132px;
+}
+
 .d0 {
   background: #e1ac38;
 }
@@ -488,7 +514,14 @@ kbd {
   width: 22px;
   height: 12px;
   border-radius: 3px;
-  background: linear-gradient(115deg, #00756b 0% 28%, white 28% 34%, #2658aa 34% 63%, white 63% 69%, #bb4c1d 69%);
+  background: linear-gradient(
+    115deg,
+    #00756b 0% 28%,
+    white 28% 34%,
+    #2658aa 34% 63%,
+    white 63% 69%,
+    #bb4c1d 69%
+  );
 }
 .sourceBtn .palette {
   height: 15px;

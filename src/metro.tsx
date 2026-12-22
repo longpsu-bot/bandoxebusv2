@@ -1,3 +1,4 @@
+import { StopIcon, PointIcon } from './points'
 import {
   ArrowLeft,
   ChevronDown,
@@ -233,7 +234,7 @@ export function MetroPanel({ db, view, sel, change, route, hover, ink, toggle, m
         </div>
       ) : (
         <div className="lineHeading">
-          <TrainFront />
+          <PointIcon kind="metro" size={21} />
           Metro số 1 <span>Trạm</span>
           <span>Tuyến</span>
         </div>
@@ -276,6 +277,7 @@ export function MetroPanel({ db, view, sel, change, route, hover, ink, toggle, m
             return (
               <div key={w.stop} className={'transfer' + (open ? ' open' : '')} ref={open ? active : null}>
                 <button className="row walkRow" aria-expanded={open} onClick={() => chooseStop(w)}>
+                  <StopIcon stop={stop} size={24} />
                   <span className="rowText">
                     <b>{stop.name}</b>
                     <small>{[stop.ref, stop.street].filter(Boolean).join(' · ')}</small>

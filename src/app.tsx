@@ -66,6 +66,9 @@ import {
   Route,
   Ticket,
   Stop,
+  StopKind,
+  stopLabels,
+  stopKind,
   num,
   formatDaily,
   dailyAverage,
@@ -78,6 +81,7 @@ import {
   nameOf,
   exportView,
 } from './model'
+import { PointIcon, StopIcon } from './points'
 import { Atlas, Drawing, Pick } from './map'
 import '@fontsource/be-vietnam-pro/400.css'
 import '@fontsource/be-vietnam-pro/500.css'
@@ -120,6 +124,7 @@ const layersFor = (s: Selection): Visibility => ({
   roads: true,
   network: true,
   stops: !!s.route || s.tab === 'stops',
+  hubs: s.mode === 'network' && !s.route,
   volume:
     !s.route &&
     (s.tab === 'tickets' || (s.mode === 'roads' && !!s.scope) || (!!s.scope && s.tab === 'routes')),
@@ -176,6 +181,21 @@ function App({ db }: { db: Store }) {
   const [multi, colorMode] = useState(true)
   const { route, mode, scope, tab, dir } = sel
   const view = useMemo(() => db.view(sel), [db, sel])
+  const types = useMemo(() => {
+    const counts = new Map<StopKind, number>()
+    for (const s of view.allStops) {
+      const k = stopKind(s)
+      counts.set(k, (counts.get(k) || 0) + 1)
+    }
+    return (Object.keys(stopLabels) as StopKind[])
+      .filter((k) => counts.has(k))
+      .map((k) => ({ kind: k, n: counts.get(k)! }))
+  }, [view.allStops])
+  const pointLegend = layers.stops
+    ? types.filter((t) => (sel.pointKind ? t.kind === sel.pointKind : t.kind !== 'other'))
+    : layers.hubs && !layers.volume && !sel.filter
+      ? types.filter((t) => t.kind === 'metro' || t.kind === 'terminal')
+      : []
   const results = useMemo(() => {
     const found = db.search(q)
     if (!view.metro || !norm(q)) return found
@@ -262,7 +282,7 @@ function App({ db }: { db: Store }) {
     else if (!last.route && last.mode !== 'metro') atlas.current?.home()
   }
   function switchTab(t: string) {
-    const next = { ...sel, tab: t, filter: '' }
+    const next = { ...sel, tab: t, filter: '', pointKind: undefined }
     set(next)
     setLayers({
       ...layers,
@@ -291,7 +311,15 @@ function App({ db }: { db: Store }) {
       const tc = r?.code === '08' && /^(?:tuyen)?0?8tc$/.test(norm(q).replaceAll(' ', ''))
       const di = tc ? r!.variants.findIndex((v) => v.raw === '08_TC') : 0
       if (r && (r !== route || tc))
-        go({ ...sel, route: r, scope: undefined, dir: Math.max(0, di), tab: 'stops', filter: '' })
+        go({
+          ...sel,
+          route: r,
+          scope: undefined,
+          dir: Math.max(0, di),
+          tab: 'stops',
+          filter: '',
+          pointKind: undefined,
+        })
       else clearDetail()
     } else if (v.kind === 'ward' || v.kind === 'road') {
       const w = v.kind === 'road' ? db.roads.find((a) => a.id === v.id)! : db.w.get(v.id)!
@@ -435,30 +463,36 @@ function App({ db }: { db: Store }) {
         [view.stops.length, 'Điểm dừng'],
         [trip?.wards?.length || 0, 'Địa bàn'],
       ]
-    : !scope && mode === 'wards'
+    : sel.pointKind && tab === 'stops'
       ? [
-          [113, 'Phường'],
-          [54, 'Xã'],
-          [1, 'Đặc khu'],
+          [num(view.stops.length), stopLabels[sel.pointKind]],
+          [view.served.length, 'Tuyến phục vụ'],
+          [num(view.allStops.length), 'Tổng điểm dừng'],
         ]
-      : !scope && isRoad
+      : !scope && mode === 'wards'
         ? [
-            [30, 'Trục đường'],
-            [931, 'Vị trí vé'],
-            [17, 'Cần rà soát'],
+            [113, 'Phường'],
+            [54, 'Xã'],
+            [1, 'Đặc khu'],
           ]
-        : isRoad
+        : !scope && isRoad
           ? [
-              [view.routes.length, 'Tuyến'],
-              [view.tickets.length, 'Vị trí vé'],
-              [formatDaily(view.total), 'Lượt vé/ngày'],
+              [30, 'Trục đường'],
+              [931, 'Vị trí vé'],
+              [17, 'Cần rà soát'],
             ]
-          : [
-              [view.routes.length, 'Tuyến'],
-              ...(scope ? [[view.served.length, 'Có trạm']] : []),
-              [num(view.stops.length), 'Điểm dừng'],
-              [formatDaily(view.total), 'Lượt vé/ngày'],
-            ]
+          : isRoad
+            ? [
+                [view.routes.length, 'Tuyến'],
+                [view.tickets.length, 'Vị trí vé'],
+                [formatDaily(view.total), 'Lượt vé/ngày'],
+              ]
+            : [
+                [view.routes.length, 'Tuyến'],
+                ...(scope ? [[view.served.length, 'Có trạm']] : []),
+                [num(view.stops.length), 'Điểm dừng'],
+                [formatDaily(view.total), 'Lượt vé/ngày'],
+              ]
   const table = useMemo(() => {
     let a = sets[tab].map((v, i) => {
       const id = v.code || v.id
@@ -494,7 +528,7 @@ function App({ db }: { db: Store }) {
           title: s.name,
           sub: [s.street, db.ward(s.ward)].filter(Boolean).join(' · '),
           value: s.routes.length,
-          extra: s.ref + ' ' + s.routes.join(' '),
+          extra: s.ref + ' ' + s.routes.join(' ') + ' ' + s.facility + ' ' + stopLabels[stopKind(s)],
           x: i,
         }
       }
@@ -684,7 +718,7 @@ function App({ db }: { db: Store }) {
                           id={'result' + i}
                           onClick={() => selectResult(v)}
                         >
-                          <I />
+                          {v.kind === 'stop' ? <StopIcon stop={db.s.get(Number(v.id))!} size={23} /> : <I />}
                           <span>
                             <b>
                               {v.kind === 'route' ? 'Tuyến ' : ''}
@@ -751,6 +785,9 @@ function App({ db }: { db: Store }) {
                   {Object.entries({
                     network: 'Mạng tuyến',
                     stops: 'Điểm dừng',
+                    ...(mode === 'network' && !route && !layers.stops && !layers.volume && !sel.filter
+                      ? { hubs: 'Ga metro và bến xe' }
+                      : {}),
                     volume: 'Vị trí ghi nhận vé',
                     wards: 'Ranh phường, xã',
                     roads: 'Đường giao thông',
@@ -853,15 +890,9 @@ function App({ db }: { db: Store }) {
             {view.metro ? (
               <>
                 <span>
-                  <i className="swatch" style={{ borderColor: '#2256ab' }} />
+                  <PointIcon kind="metro" size={21} />
                   Metro số 1
                 </span>
-                {view.metro.current && layers.stops && (
-                  <span>
-                    <i className="stopIcon" />
-                    Trạm buýt
-                  </span>
-                )}
                 {view.metro.walk && (
                   <span>
                     <i className="walkDash" />
@@ -898,18 +929,18 @@ function App({ db }: { db: Store }) {
                     Trục đường
                   </span>
                 )}
-                {layers.stops && (
-                  <span>
-                    <i className="stopIcon" />
-                    Điểm dừng
-                  </span>
-                )}
                 <span>
                   <i className="edge" />
                   {layers.wards ? 'Ranh phường, xã' : 'Địa giới TP.HCM'}
                 </span>
               </>
             )}
+            {pointLegend.map(({ kind }) => (
+              <span key={kind}>
+                <PointIcon kind={kind} size={21} />
+                {stopLabels[kind]}
+              </span>
+            ))}
           </div>
           <details className="credits">
             <summary aria-label="Ghi công bản đồ">
@@ -945,13 +976,24 @@ function App({ db }: { db: Store }) {
               <button className="close" aria-label="Đóng" onClick={clearDetail}>
                 <X />
               </button>
-              <label>{tk ? 'VỊ TRÍ GHI NHẬN VÉ' : 'ĐIỂM DỪNG'}</label>
+              <label className="placeLabel">
+                {st ? (
+                  <>
+                    <StopIcon stop={st} size={25} />
+                    {stopLabels[stopKind(st)]}
+                  </>
+                ) : (
+                  'VỊ TRÍ GHI NHẬN VÉ'
+                )}
+              </label>
               <h3>{st?.name || tk?.name}</h3>
               {st ? (
                 <>
                   <p>{[st.street, db.ward(st.ward)].filter(Boolean).join(' · ')}</p>
                   <p>
-                    {st.ref} · {st.status}
+                    {[st.ref, ...(['bus', 'other'].includes(stopKind(st)) ? [st.facility] : []), st.status]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </p>
                   <div className="tags">
                     {st.routes.map((c) => (
@@ -1071,7 +1113,11 @@ function App({ db }: { db: Store }) {
                           GeoJSON
                         </button>
                         <small>
-                          Gồm toàn bộ trạm và vé trong phạm vi. Tuyến xuất cả lộ trình theo bộ lọc loại hình.
+                          {sel.pointKind
+                            ? 'Gồm các điểm và tuyến phục vụ theo loại đã chọn. Lượt vé tính cho toàn phạm vi.'
+                            : route
+                              ? 'Gồm lộ trình và các điểm dừng theo thứ tự của lượt đang xem.'
+                              : 'Gồm toàn bộ trạm và vé trong phạm vi. Tuyến xuất cả lộ trình theo bộ lọc loại hình.'}
                         </small>
                       </div>
                     )}
@@ -1227,6 +1273,30 @@ function App({ db }: { db: Store }) {
                     </select>
                   </div>
                 )}
+                {tab === 'stops' && !route && (
+                  <div className="select">
+                    {sel.pointKind ? <PointIcon kind={sel.pointKind} size={20} /> : <SlidersHorizontal />}
+                    <select
+                      aria-label="Loại điểm dừng"
+                      value={sel.pointKind || ''}
+                      onChange={(e) => {
+                        const pointKind = e.target.value as StopKind
+                        set({ ...sel, pointKind: pointKind || undefined })
+                        setLayers({ ...layers, stops: true })
+                        clearDetail()
+                        setPage(0)
+                        find('')
+                      }}
+                    >
+                      <option value="">Tất cả</option>
+                      {types.map((t) => (
+                        <option key={t.kind} value={t.kind}>
+                          {stopLabels[t.kind]} ({num(t.n)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 {tab === 'tickets' && <small>Bình quân 61 ngày</small>}
               </div>
               <div className={'thead ' + tab}>
@@ -1264,11 +1334,14 @@ function App({ db }: { db: Store }) {
                         {r.code}
                       </b>
                     ) : route ? (
-                      <i className="idx">{r.x + 1}</i>
+                      <>
+                        <i className="idx">{r.x + 1}</i>
+                        <StopIcon stop={db.s.get(Number(r.id))!} size={23} />
+                      </>
                     ) : r.k === 'ticket' ? (
                       <i className={'dot d' + levels.filter((v) => dailyAverage(r.value) >= v).length} />
                     ) : r.k === 'stop' ? (
-                      <MapPin />
+                      <StopIcon stop={db.s.get(Number(r.id))!} />
                     ) : r.k === 'road' ? (
                       <Waypoints />
                     ) : (
@@ -1329,7 +1402,7 @@ function App({ db }: { db: Store }) {
   )
 }
 Promise.all(
-  ['/data/network.json?v=2', '/data/metro.json?v=1'].map(async (path) => {
+  ['/data/network.json?v=3', '/data/metro.json?v=1'].map(async (path) => {
     const res = await fetch(path)
     if (!res.ok) throw Error('Data unavailable')
     return res.json()

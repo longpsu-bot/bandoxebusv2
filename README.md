@@ -2,6 +2,12 @@
 
 Bản đồ tương tác tra cứu tuyến, điểm dừng, địa bàn, sản lượng vé và 30 trục đường của TP.HCM. Mỗi tuyến có một màu riêng. Di chuột lên một dòng để làm nổi tuyến trên bản đồ, chọn dòng để xem chi tiết. Dùng **Khoanh vùng** để vẽ, sửa hoặc xóa một vùng. Nút tải xuống xuất Excel hoặc GeoJSON theo phạm vi.
 
+## Trạm, ga và bến xe
+
+Trong **Toàn mạng**, chọn **Trạm** và mở bộ lọc **Tất cả** để xem riêng từng loại. Trạm buýt có biểu tượng xe màu xanh ngọc, ga metro có chữ M màu xanh lam, bến xe có hình nhà ga màu cam và bến buýt sông có hình tàu. Khi thu nhỏ bản đồ, các điểm gần nhau được gom nhóm. Trên lớp tuyến tổng quan, bản đồ ưu tiên ga metro và bến xe có từ 7 tuyến phục vụ.
+
+Nét tuyến được làm mượt theo mức thu phóng. Cự ly, phân tích vùng, đường đi bộ và các tệp xuất giữ nguyên hình học gốc.
+
 ## Metro và Buýt
 
 Mở [Metro và Buýt](https://bandoxebusv2.pages.dev/#metro) và chọn một trong 14 ga Metro số 1 trên bản đồ hoặc trong bảng. Chọn 300 m, 500 m, 800 m hoặc 1 km. Chọn trạm để xem lối ra, đường đi bộ và các tuyến dừng tại trạm. Trong danh sách tuyến, chọn khoảng cách để xem đường đến trạm gần nhất.

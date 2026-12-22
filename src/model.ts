@@ -23,7 +23,23 @@ export type Route = {
   freq: string
   variants: Variant[]
 }
+export const stopLabels = {
+  bus: 'Trạm buýt',
+  metro: 'Ga metro',
+  terminal: 'Bến xe',
+  ferry: 'Bến buýt sông',
+  other: 'Điểm khác',
+} as const
+export type StopKind = keyof typeof stopLabels
+export function stopKind(s: Stop): StopKind {
+  if (s.facility === 'Ga Metro Số 1' || s.routes.includes('MRT1')) return 'metro'
+  if (s.facility === 'Bến xe') return 'terminal'
+  if (s.routes.includes('SWB1')) return 'ferry'
+  if (s.facility === 'Bến Bãi QH 568' || s.facility === 'Bãi hậu cần') return 'other'
+  return 'bus'
+}
 export type Stop = {
+  facility: string
   id: number
   name: string
   ref: string
@@ -88,6 +104,7 @@ export type Item = {
   xy?: XY
 }
 export type Selection = {
+  pointKind?: StopKind
   station?: number
   limit?: number
   walkingTo?: number
@@ -104,6 +121,7 @@ export type Visibility = {
   wards: boolean
   network: boolean
   stops: boolean
+  hubs: boolean
   volume: boolean
 }
 export const num = (n: number, places = 0) => n.toLocaleString('vi-VN', { maximumFractionDigits: places })
@@ -207,7 +225,7 @@ export class Store {
           subtitle: [s.street, this.ward(s.ward)].filter(Boolean).join(' · '),
           xy: s.xy,
         },
-        s.ref + ' ' + s.id,
+        s.ref + ' ' + s.id + ' ' + stopLabels[stopKind(s)] + ' ' + s.facility,
       )
     for (const t of data.tickets)
       add({
@@ -283,17 +301,31 @@ export class Store {
       stops = (scope.stopIds || []).map((i) => this.s.get(i)!)
       tickets = scope.ticketIds.map((i) => this.t[i])
     }
+    const allStops = stops
+    const byKind = !route && !metro && sel.tab === 'stops' && sel.pointKind
+    if (byKind) stops = allStops.filter((s) => stopKind(s) === byKind)
     const serving = new Set(stops.flatMap((s) => s.routes))
     const served = routes.filter((r) => serving.has(r.code))
     const visible =
-      filter === 'Có trạm'
+      byKind || filter === 'Có trạm'
         ? served
         : filter === 'Chỉ đi qua'
           ? routes.filter((r) => !serving.has(r.code))
           : filter
             ? routes.filter((r) => category(r) === filter)
             : routes
-    return { routes, visible, served, serving, variants, stops, tickets, metro, total: sum(tickets) }
+    return {
+      routes,
+      visible,
+      served,
+      serving,
+      variants,
+      stops,
+      allStops,
+      tickets,
+      metro,
+      total: sum(tickets),
+    }
   }
 }
 export type View = ReturnType<Store['view']>
@@ -322,7 +354,16 @@ export async function exportView(fmt: string, sel: Selection, view: View) {
           ft(line(v.coords), { code: r.code, id: v.key, name: v.name, ma_luot: v.raw, color: r.color }),
         )
     for (const s of stops)
-      features.push(ft(pt(s.xy), { code: s.ref, stopId: s.id, name: s.name, street: s.street }))
+      features.push(
+        ft(pt(s.xy), {
+          code: s.ref,
+          stopId: s.id,
+          name: s.name,
+          street: s.street,
+          loai: stopLabels[stopKind(s)],
+          hinh_thuc: s.facility,
+        }),
+      )
     for (const t of tickets)
       features.push(
         ft(pt(t.xy), {
@@ -371,8 +412,17 @@ export async function exportView(fmt: string, sel: Selection, view: View) {
   if (stops.length)
     sheets.push([
       'Điểm dừng',
-      ['STT', 'ID trạm', 'Tên trạm', 'Đường', 'Tuyến qua trạm', 'Kinh độ', 'Vĩ độ'],
-      stops.map((s, i) => [i + 1, s.id, s.name, s.street, s.routes.join(', '), ...s.xy]),
+      ['STT', 'ID trạm', 'Tên trạm', 'Loại điểm', 'Hình thức', 'Đường', 'Tuyến qua trạm', 'Kinh độ', 'Vĩ độ'],
+      stops.map((s, i) => [
+        i + 1,
+        s.id,
+        s.name,
+        stopLabels[stopKind(s)],
+        s.facility,
+        s.street,
+        s.routes.join(', '),
+        ...s.xy,
+      ]),
     ])
   if (tickets.length)
     sheets.push([
