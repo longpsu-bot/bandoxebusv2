@@ -130,6 +130,8 @@ export type Visibility = {
   centerline: boolean
   stops: boolean
   hubs: boolean
+  metroLine: boolean
+  mainOnly: boolean
   volume: boolean
 }
 export const num = (n: number, places = 0) => n.toLocaleString('vi-VN', { maximumFractionDigits: places })

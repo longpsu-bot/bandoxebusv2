@@ -89,6 +89,9 @@ import {
 } from './model'
 import { PointIcon, StopIcon } from './points'
 import { Atlas, Drawing, Pick, type ColorMode, type Corridor } from './map'
+import { loadRoadReview, roadViews, type ReviewData } from './corridor-map'
+import { RoadReviewLegend, RoadViews } from './corridor-review'
+import { mainRoadIndex, roadSearchResults } from './road-search'
 import '@fontsource/be-vietnam-pro/400.css'
 import '@fontsource/be-vietnam-pro/500.css'
 import '@fontsource/be-vietnam-pro/600.css'
@@ -133,7 +136,9 @@ const layersFor = (s: Selection): Visibility => ({
   network: !s.route,
   centerline: true,
   stops: !!s.route || s.tab === 'stops',
-  hubs: s.mode === 'network' && !s.route,
+  hubs: !s.route && (s.mode === 'network' || (s.mode === 'roads' && !s.scope)),
+  metroLine: true,
+  mainOnly: true,
   volume:
     !s.route &&
     (s.tab === 'tickets' || (s.mode === 'roads' && !!s.scope) || (!!s.scope && s.tab === 'routes')),
@@ -174,11 +179,12 @@ const colors = {
   single: ['Một màu', 'Dùng màu xanh cho mọi tuyến.'],
 } as const
 const step = 40
+const modeFromHash = (): Mode => location.hash === '#metro' ? 'metro' : location.hash === '#roads' ? 'roads' : 'network'
 function App({ db }: { db: Store }) {
   const container = useRef<HTMLDivElement>(null),
     atlas = useRef<Atlas | null>(null),
     query = useRef<HTMLInputElement>(null)
-  const [sel, set] = useState(() => defaults(location.hash === '#metro' ? 'metro' : 'network')),
+  const [sel, set] = useState(() => defaults(modeFromHash())),
     [back, setBack] = useState<Selection[]>([])
   const [ready, setReady] = useState(false),
     [fatal, setFatal] = useState(false)
@@ -203,6 +209,41 @@ function App({ db }: { db: Store }) {
   const [palette, colorMode] = useState<ColorMode>('group')
   const multi = palette !== 'single'
   const { route, mode, scope, tab, dir } = sel
+  const isRoad = mode === 'roads' && !route
+  const [roadReview, setRoadReview] = useState(true)
+  const [reviewData, setReviewData] = useState<ReviewData>()
+  const [reviewError, setReviewError] = useState(false)
+  const [reviewAttempt, retryReview] = useState(0)
+  const reviewActive = isRoad && !scope && roadReview
+  const axisIndex = useMemo(() => reviewActive && reviewData
+    ? mainRoadIndex(reviewData, db.data.wards) : undefined, [reviewActive, reviewData, db])
+  useEffect(() => {
+    if (!isRoad || reviewData) return
+    const request = new AbortController()
+    setReviewError(false)
+    loadRoadReview(request.signal)
+      .then(setReviewData)
+      .catch(() => { if (!request.signal.aborted) setReviewError(true) })
+    return () => request.abort()
+  }, [isRoad, reviewData, reviewAttempt])
+  function zoomRegion(region: keyof typeof roadViews) {
+    clearDetail()
+    clearLocation()
+    setPopup('')
+    setMobile(false)
+    atlas.current?.roadHome(480, region)
+  }
+  function changeRoadView(next: boolean) {
+    clearDetail()
+    clearLocation()
+    setMobile(false)
+    collapse(false)
+    setRoadReview(next)
+    find('')
+    setPage(0)
+    setPopup('')
+    setLayers(layersFor(sel))
+  }
   const view = useMemo(() => db.view(sel), [db, sel])
   const types = useMemo(() => {
     const counts = new Map<StopKind, number>()
@@ -216,7 +257,7 @@ function App({ db }: { db: Store }) {
   }, [view.allStops])
   const pointLegend = layers.stops
     ? types.filter((t) => (sel.pointKind ? t.kind === sel.pointKind : t.kind !== 'other'))
-    : layers.hubs && !layers.volume && !sel.filter
+    : layers.hubs && !isRoad && !layers.volume && !sel.filter
       ? types.filter((t) => t.kind === 'metro' || t.kind === 'terminal')
       : []
   const [pinned, keep] = useState('')
@@ -224,7 +265,8 @@ function App({ db }: { db: Store }) {
   const [tag, setTag] = useState<Tag>('all')
   const place = useRef<Item | undefined>(undefined)
   const [submitted, submit] = useState('')
-  const { indexes, errors, waiting } = useCatalog(db, popup === 'search', tag, q, tab === 'roads')
+  const { indexes, errors: catalogErrors, waiting } = useCatalog(db, popup === 'search', reviewActive ? 'road' : tag, q, tab === 'roads' && !reviewActive)
+  const errors = reviewActive ? catalogErrors.filter(k => k === 'road') : catalogErrors
   const toggleOverlay = (key: Overlay) => {
     if (mode === 'area' && tab === 'routes' && !active.length)
       setLayers((prev) => ({ ...prev, volume: false }))
@@ -239,6 +281,10 @@ function App({ db }: { db: Store }) {
   }, [active, ready])
   const results = useMemo(() => {
     if (!norm(q)) return []
+    if (reviewActive) return roadSearchResults(db, q, (query) => {
+      const axes = axisIndex?.search(query) ?? []
+      return layers.mainOnly ? axes : [...axes, ...(indexes.road?.(query) ?? [])]
+    })
     const found = together(db, q, tag, indexes)
     if (!view.metro || (tag !== 'all' && tag !== 'stop')) return found
     const stations = view.metro.stations
@@ -254,14 +300,14 @@ function App({ db }: { db: Store }) {
       })),
       ...found.filter((v) => v.kind !== 'stop' || !stations.some((s) => v.id === s.id)),
     ].slice(0, 15)
-  }, [q, db, view.metro, tag, indexes])
+  }, [q, db, view.metro, tag, indexes, reviewActive, layers.mainOnly, axisIndex])
   useEffect(() => {
-    const target = mode === 'metro' ? '#metro' : ''
+    const target = mode === 'metro' || mode === 'roads' ? '#' + mode : ''
     if (location.hash !== target)
       window.history.replaceState(null, '', location.pathname + location.search + target)
   }, [mode])
   useEffect(() => {
-    const onHash = () => home(location.hash === '#metro' ? 'metro' : 'network')
+    const onHash = () => home(modeFromHash())
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -286,6 +332,7 @@ function App({ db }: { db: Store }) {
   function go(next: Selection, history: 'push' | 'reset' | 'stay' | 'back' = 'push') {
     if (history !== 'stay') returnSection.current = history === 'push' && next.route ? junction : undefined
     cancel()
+    atlas.current?.locateRoad()
     clearDetail()
     setPopup('')
     setTag('all')
@@ -314,7 +361,10 @@ function App({ db }: { db: Store }) {
   }
   function home(m: Mode) {
     go(defaults(m), 'reset')
-    if (m !== 'metro') atlas.current?.home()
+    if (m === 'roads') {
+      setRoadReview(true)
+      if (reviewActive) atlas.current?.roadHome()
+    } else if (m !== 'metro') atlas.current?.home()
   }
   function metroChange(values: Partial<Selection>) {
     cancel()
@@ -336,6 +386,7 @@ function App({ db }: { db: Store }) {
       return
     }
     if (last.scope) atlas.current?.fit(last.scope.geometry)
+    else if (last.mode === 'roads' && !last.route && roadReview) atlas.current?.roadHome()
     else if (!last.route && last.mode !== 'metro') atlas.current?.home()
   }
   function switchTab(t: string) {
@@ -469,17 +520,19 @@ function App({ db }: { db: Store }) {
       junctionSet(s)
     }
     a.onShape = area
-  }, [sel, view, layers, ready, tool, back, palette, active])
+  }, [sel, view, layers, ready, tool, back, palette, active, reviewActive])
   useEffect(() => {
     const a = atlas.current
     if (a && ready) {
-      a.update(sel, view, layers, palette, pinned)
+      a.update(sel, view, layers, palette, pinned, {
+        active: reviewActive, data: reviewData,
+      })
       if (place.current) {
         a.context.locate(place.current)
         place.current = undefined
       }
     }
-  }, [sel, view, layers, ready, tool, back, palette, pinned])
+  }, [sel, view, layers, ready, tool, back, palette, pinned, reviewActive, reviewData])
   useEffect(() => {
     if (ready) atlas.current?.markSection(junction)
   }, [junction, ready])
@@ -492,6 +545,7 @@ function App({ db }: { db: Store }) {
           query.current?.blur()
         } else if (pinned) keep('')
         else if (chosen || junction) clearDetail()
+        else if (reviewActive && q) clearLocation()
         else if (view.metro?.walk) metroChange({ walkingTo: undefined })
         else if (view.metro?.current) metroChange({ station: undefined, tab: 'stops' })
         else if (route || scope) previous()
@@ -527,7 +581,6 @@ function App({ db }: { db: Store }) {
   const st = chosen?.kind === 'stop' ? db.s.get(chosen.id) : undefined
   const tk: Ticket | undefined = chosen?.kind === 'ticket' ? db.t[chosen.id] : undefined
   const trip = route?.variants[dir]
-  const isRoad = mode === 'roads' && !route
   const roadSearch = tab === 'roads' && !!norm(filter)
   const title = roadSearch ? 'Tìm đường' : displayTitle(sel)
   const sets: Record<string, any[]> = {
@@ -695,8 +748,46 @@ function App({ db }: { db: Store }) {
   }
   const cut = table.slice(page * step, page * step + step)
   const maxTotal = Math.max(1, ...view.tickets.map((t) => t.total))
+  function clearLocation() {
+    seq.current++
+    setBusy('')
+    atlas.current?.locateRoad()
+    search('')
+    setFocus(0)
+  }
+  async function locateResult(item:Item) {
+    clearDetail()
+    setPopup('')
+    const id = String(item.id)
+    if (id.startsWith('view:')) {
+      zoomRegion(id.slice(5) as keyof typeof roadViews)
+      search(item.title)
+      return
+    }
+    const request = ++seq.current
+    search(item.title)
+    try {
+      if (id.startsWith('axis:')) {
+        const geometry = axisIndex?.geometries.get(id)
+        if (!geometry) throw new Error()
+        atlas.current?.locateRoad(geometry)
+        return
+      }
+      const target = item.kind === 'ward' ? db.w.get(id) :
+        isStreet(id) ? await loadStreet(id,db) : db.roads.find(r=>r.id===id)
+      if (request !== seq.current) return
+      if (!target) throw new Error()
+      atlas.current?.locateRoad(target.geometry)
+    } catch {
+      if (request === seq.current) notify('Chưa định vị được kết quả này.')
+    }
+  }
   const selectResult = (item: Item) => {
     query.current?.blur()
+    if (reviewActive) {
+      void locateResult(item)
+      return
+    }
     if (item.kind === 'school' || item.kind === 'residential' || item.kind === 'apartment') {
       const key = item.kind
       place.current = item
@@ -759,7 +850,7 @@ function App({ db }: { db: Store }) {
   }
   return (
     <div
-      className={'app' + (hidden ? ' collapsed' : '') + (mobile ? ' mobile' : '')}
+      className={'app' + (hidden ? ' collapsed' : '') + (mobile ? ' mobile' : '') + (reviewActive ? ' reviewing-roads' : '')}
       style={width ? ({ '--panel': width + 'px' } as any) : undefined}
     >
       <header>
@@ -775,7 +866,26 @@ function App({ db }: { db: Store }) {
             </button>
           ))}
         </nav>
-        <div data-menu className="colorPicker">
+        {reviewActive && (
+          <div data-menu className="colorPicker">
+            <button className="sourceBtn" aria-label="Xem khu vực" aria-expanded={popup === 'regions'}
+              onClick={() => trigger('regions')}>
+              <MapPinned />
+              <span>Xem khu vực</span>
+              <ChevronDown size={16} />
+            </button>
+            {popup === 'regions' && (
+              <div className="drop colorDrop" role="group" aria-label="Khu vực bản đồ">
+                {(Object.keys(roadViews) as (keyof typeof roadViews)[]).map(region => (
+                  <button key={region} onClick={() => zoomRegion(region)}>
+                    <MapIcon /><span>{region}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        <div data-menu className="colorPicker" hidden={reviewActive}>
           <button
             className="sourceBtn"
             aria-label={'Cách hiển thị tuyến · ' + colors[palette][0]}
@@ -828,14 +938,16 @@ function App({ db }: { db: Store }) {
             <div className="search floating" data-menu>
               <Search />
               <input
-                aria-label="Tìm tuyến, trạm, địa bàn, trục đường"
+                aria-label={reviewActive ? 'Tìm đường, khu vực, xã, phường' : 'Tìm tuyến, trạm, địa bàn, trục đường'}
                 placeholder={
-                  view.metro ? 'Tìm ga metro, tuyến buýt, trạm…' : 'Tìm đường, tuyến, trạm, trường học…'
+                  reviewActive ? 'Tìm đường, khu vực, xã, phường…' :
+                    view.metro ? 'Tìm ga metro, tuyến buýt, trạm…' : 'Tìm đường, tuyến, trạm, trường học…'
                 }
                 ref={query}
                 value={q}
                 onFocus={() => setPopup('search')}
                 onChange={(e) => {
+                  if (reviewActive) clearLocation()
                   search(e.target.value)
                   document.querySelector('.results')?.scrollTo(0, 0)
                   setPopup('search')
@@ -862,7 +974,8 @@ function App({ db }: { db: Store }) {
                   aria-label="Xóa tìm kiếm"
                   onClick={() => {
                     setTag('all')
-                    search('')
+                    if (reviewActive) clearLocation()
+                    else search('')
                     query.current?.focus()
                   }}
                 >
@@ -871,9 +984,9 @@ function App({ db }: { db: Store }) {
               ) : (
                 <kbd>/</kbd>
               )}
-              {popup === 'search' && (
+              {popup === 'search' && (!reviewActive || !!q) && (
                 <div className="drop results">
-                  <div className="searchTags" role="group" aria-label="Loại kết quả">
+                  {!reviewActive && <div className="searchTags" role="group" aria-label="Loại kết quả">
                     {(Object.keys(tags) as Tag[]).map((k) => (
                       <button
                         key={k}
@@ -890,7 +1003,7 @@ function App({ db }: { db: Store }) {
                         {tags[k]}
                       </button>
                     ))}
-                  </div>
+                  </div>}
                   {q && waiting && results.length > 0 && (
                     <small className="searchStatus" role="status">
                       Đang tìm thêm kết quả…
@@ -997,15 +1110,14 @@ function App({ db }: { db: Store }) {
                 <div className="drop tools layerDrop">
                   <label>Lớp bản đồ</label>
                   {Object.entries({
-                    network: route ? 'Hiện các tuyến khác' : 'Mạng tuyến',
-                    stops: 'Điểm dừng',
+                    network: reviewActive ? 'Lộ trình xe buýt' : route ? 'Hiện các tuyến khác' : 'Mạng tuyến',
+                    ...(reviewActive ? { metroLine: 'Metro số 1', hubs: 'Bến xe' } : {}),
+                    ...(!reviewActive ? { stops: 'Điểm dừng', volume: 'Vị trí ghi nhận vé', codes: 'Nhãn mã tuyến' } : {}),
                     ...(mode === 'network' && !route && !layers.stops && !layers.volume && !sel.filter
                       ? { hubs: 'Ga metro và bến xe' }
                       : {}),
-                    volume: 'Vị trí ghi nhận vé',
                     wards: 'Ranh phường, xã',
-                    roads: 'Đường giao thông',
-                    codes: 'Nhãn mã tuyến',
+                    roads: reviewActive ? 'Trục đường' : 'Đường giao thông',
                     labels: 'Tên địa danh',
                     ...(route && !['MRT1', 'SWB1'].includes(route.code)
                       ? { centerline: 'Bám tim đường' }
@@ -1030,6 +1142,9 @@ function App({ db }: { db: Store }) {
                       <i className={layers[k as keyof Visibility] ? 'checked' : ''} />
                     </button>
                   ))}
+                  {reviewActive && <button onClick={() => changeRoadView(false)}>
+                    <ChartColumn />Thống kê theo trục
+                  </button>}
                   <label className="extraLayers">Dân cư và trường học</label>
                   {overlayKeys.map((key) => {
                     const Icon = overlayIcons[key]
@@ -1088,6 +1203,9 @@ function App({ db }: { db: Store }) {
             </div>
           )}
           {busy || msg ? <div className="toast">{busy || msg}</div> : null}
+          {reviewActive && reviewError && (
+            <button className="toast" onClick={() => retryReview(reviewAttempt + 1)}>Tải lại dữ liệu đường</button>
+          )}
           <div className="controls">
             <div className="floating">
               <button title="Phóng to" onClick={() => atlas.current?.map.zoomIn()}>
@@ -1103,13 +1221,13 @@ function App({ db }: { db: Store }) {
                 onClick={() =>
                   view.metro
                     ? metroChange({ station: undefined, walkingTo: undefined, tab: 'stops' })
-                    : atlas.current?.home()
+                    : reviewActive ? zoomRegion('Trung tâm TP.HCM') : atlas.current?.home()
                 }
               >
                 <House />
               </button>
               <button
-                title="Xem toàn bộ phạm vi"
+                title={reviewActive ? 'Xem toàn vùng đất liền' : 'Xem toàn bộ phạm vi'}
                 onClick={() => {
                   const a = atlas.current
                   if (!a) return
@@ -1117,6 +1235,7 @@ function App({ db }: { db: Store }) {
                   else if (scope) a.fit(scope.geometry)
                   else if (route)
                     a.fit({ type: 'MultiLineString', coordinates: view.variants.map((v) => v.coords) })
+                  else if (reviewActive) zoomRegion('Toàn vùng')
                   else
                     a.map.fitBounds(
                       [
@@ -1151,7 +1270,17 @@ function App({ db }: { db: Store }) {
                 </button>
               </span>
             )}
-            {view.metro ? (
+            {reviewActive ? (
+              <RoadReviewLegend bus={layers.network} roads={layers.roads} hubs={layers.hubs} metro={layers.metroLine}
+                setOverlay={(roads, network) => {
+                  if (!network) keep('')
+                  setLayers(prev => ({ ...prev, roads, network }))
+                }}
+                mainOnly={layers.mainOnly} toggleMain={() => {
+                  if (!layers.mainOnly && q) clearLocation()
+                  setLayers(prev => ({ ...prev, mainOnly: !prev.mainOnly }))
+                }} zoom={zoomRegion} />
+            ) : view.metro ? (
               <>
                 <span>
                   <PointIcon kind="metro" size={21} />
@@ -1204,10 +1333,11 @@ function App({ db }: { db: Store }) {
                     </>
                   ))}
                 {isRoad && !scope && (
-                  <span>
-                    <i className="swatch axisColor" />
-                    Trục đường
-                  </span>
+                  <>
+                    <span><i className="swatch" style={{borderColor:'#596579',borderTopWidth:6}} />Vành đai 2, 3</span>
+                    <span><i className="swatch regionalAxis" />Quốc lộ</span>
+                    <span><i className="swatch axisColor" />Trục khác</span>
+                  </>
                 )}
                 <span>
                   <i className="edge" />
@@ -1311,15 +1441,15 @@ function App({ db }: { db: Store }) {
               </div>
             </div>
           )}
-          <button
+          {!reviewActive && <button
             className="collapseHandle floating"
             aria-label="Thu gọn hoặc mở bảng"
             onClick={() => collapse(!hidden)}
           >
             {hidden ? <PanelRightOpen /> : <PanelRightClose />}
-          </button>
+          </button>}
         </section>
-        <aside>
+        {!reviewActive && <aside>
           <div className="resize" onPointerDown={resizeStart}>
             <GripVertical />
           </div>
@@ -1438,6 +1568,7 @@ function App({ db }: { db: Store }) {
                     )}
                   </div>
                 </div>
+                {isRoad && !scope && <RoadViews review={false} change={changeRoadView} />}
                 {route ? (
                   <>
                     <p className="rName">{route.name}</p>
@@ -1724,7 +1855,7 @@ function App({ db }: { db: Store }) {
               </footer>
             </>
           )}
-        </aside>
+        </aside>}
       </main>
       {popup === 'wardList' && (
         <div className="shade" onClick={() => setPopup('')}>

@@ -503,7 +503,10 @@ kbd {
   border-color: #d46020;
 }
 .axisColor {
-  border-color: #255eaa;
+  border-color: #32769a;
+}
+.regionalAxis {
+  border-top: 5px solid #174d8b;
 }
 .edge {
   border-top: 2px dashed #607b72;

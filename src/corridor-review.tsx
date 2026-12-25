@@ -1,0 +1,137 @@
+import { ZoomIn } from 'lucide-react'
+import { roadInk } from './road-palette'
+import { serviceColor } from './review-buses'
+import { roadTerminalIcon } from './points'
+import { symbolUrl } from './transport-symbols'
+import './corridor-review.css'
+
+export function RoadViews({ review, change }: { review: boolean; change: (value: boolean) => void }) {
+  return (
+    <div className="roadViews" role="group" aria-label="Chế độ xem trục đường">
+      <button aria-pressed={review} onClick={() => change(true)}>
+        Rà soát buýt
+      </button>
+      <button aria-pressed={!review} onClick={() => change(false)}>
+        30 trục thống kê
+      </button>
+    </div>
+  )
+}
+
+export function RoadReviewLegend({
+  bus,
+  hubs,
+  roads,
+  metro,
+  mainOnly,
+  setOverlay,
+  toggleMain,
+  zoom,
+}: {
+  bus: boolean
+  hubs: boolean
+  roads: boolean
+  metro: boolean
+  mainOnly: boolean
+  setOverlay: (roads: boolean, bus: boolean) => void
+  toggleMain: () => void
+  zoom: (region: 'Vành đai 2' | 'Hai vành đai') => void
+}) {
+  const combined = roads && bus
+  return (
+    <div className="reviewLegend" role="group" aria-label="Chú giải trục đường">
+      {bus && (
+        <div className="serviceScale">
+          <span>
+            <i style={{ height: 4, backgroundColor: combined ? serviceColor : roadInk.bus }} />
+            Buýt trên trục chính
+          </span>
+          <strong>Phóng gần để xem từng chiều</strong>
+        </div>
+      )}
+      {bus && !mainOnly && (
+        <div className="reviewCoverage">
+          <span>
+            <i className="reviewLocalBus" style={{ borderColor: roadInk.localBus }} />
+            Lộ trình khác
+          </span>
+        </div>
+      )}
+      {roads && (
+        <>
+          {!bus && (
+            <div className="reviewRoadRank">
+              <span><i className="reviewRank1" style={{ borderColor: roadInk.regional }} />Trục liên vùng</span>
+              <span><i className="reviewRank2" style={{ borderColor: roadInk.urban }} />Trục đô thị</span>
+            </div>
+          )}
+          <div className="ringKey">
+            {([2, 3] as const).map((ring) => (
+              <button
+                key={ring}
+                onClick={() => zoom(ring === 2 ? 'Vành đai 2' : 'Hai vành đai')}
+                title={'Xem Vành đai ' + ring}
+              >
+                <i style={{ backgroundColor: ring === 2 ? roadInk.ring2 : roadInk.ring3 }} />
+                Vành đai {ring}
+                <ZoomIn />
+              </button>
+            ))}
+            <span title="Đoạn có thẻ thi công trong dữ liệu OpenStreetMap">
+              <img src={symbolUrl('works')} width="19" height="19" alt="" />
+              Đang thi công
+            </span>
+          </div>
+        </>
+      )}
+      {(metro || roads || hubs) && <div>
+        {metro && (
+          <span>
+            <i className="reviewMetro" style={{ color: roadInk.metro }} />
+            Metro số 1
+          </span>
+        )}
+        {roads && (
+          <span>
+            <i className="reviewHighway" style={{ borderColor: roadInk.highway }} />
+            Cao tốc
+          </span>
+        )}
+        {hubs && (
+          <span>
+            <img src={roadTerminalIcon} width="17" height="17" alt="" /> Bến xe
+          </span>
+        )}
+      </div>}
+      {(roads || bus) && (
+        <button
+          className="mainRoadToggle"
+          role="switch"
+          aria-checked={mainOnly}
+          onClick={toggleMain}
+          title="Giới hạn nét buýt và kết quả tìm đường ở các trục chính"
+        >
+          <img src={symbolUrl('axis')} width="20" height="20" alt="" />
+          Chỉ trục chính
+          <i aria-hidden="true" />
+        </button>
+      )}
+      <div className="overlayModes" role="group" aria-label="So sánh trục đường và lộ trình buýt">
+        {([
+          ['Trục đường', true, false, roadInk.regional],
+          ['Lộ trình buýt', false, true, roadInk.bus],
+          ['Chồng lớp', true, true, serviceColor],
+        ] as const).map(([label, showRoads, showBus, ink]) => (
+          <button
+            key={label}
+            aria-pressed={roads === showRoads && bus === showBus}
+            onClick={() => setOverlay(showRoads, showBus)}
+          >
+            <i style={{ backgroundColor: ink }} />
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

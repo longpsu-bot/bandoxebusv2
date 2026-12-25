@@ -1,0 +1,312 @@
+.roadViews {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 14px;
+  border: 1px solid #e2e8e6;
+  border-radius: 8px;
+  background: #f4f7f6;
+}
+.roadViews button {
+  min-height: 38px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #536a72;
+}
+.roadViews button[aria-pressed='true'] {
+  background: white;
+  box-shadow: 0 1px 3px #253b4322;
+  color: #065c55;
+}
+.reviewLegend {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  width: 356px;
+  gap: 6px 16px;
+  min-width: 0;
+  color: #425967;
+}
+.reviewLegend > div {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.reviewLegend .reviewCoverage,
+.reviewLegend .reviewRoadRank,
+.reviewLegend .serviceScale {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 14px;
+}
+.reviewLegend .serviceScale {
+  align-items: center;
+  column-gap: 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #203d49;
+}
+.serviceScale strong {
+  color: #506874;
+  font-size: 11px;
+  font-weight: 600;
+}
+.reviewLegend .reviewCoverage {
+  padding-bottom: 7px;
+  border-bottom: 1px solid #e0e6e7;
+}
+.reviewLegend .reviewCoverage span {
+  font-size: 12px;
+}
+.reviewLegend i {
+  display: inline-block;
+  width: 22px;
+  flex: none;
+  border-radius: 4px;
+}
+.reviewLegend .overlayModes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  background: #edf1f3;
+  border-radius: 7px;
+}
+.reviewLegend .overlayModes button {
+  min-height: 30px;
+  gap: 5px;
+  justify-content: center;
+  font: inherit;
+  font-weight: 600;
+  color: #425967;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.reviewLegend .overlayModes button:hover {
+  background: #f8fafb;
+}
+.reviewLegend .overlayModes button[aria-pressed='true'] {
+  color: #153e55;
+  background: white;
+  box-shadow: 0 1px 3px #253b4326;
+}
+.reviewLegend .overlayModes i {
+  width: 15px;
+  height: 4px;
+}
+.reviewLocalBus {
+  border-top: 1.5px solid;
+}
+.reviewLegend .ringKey button {
+  justify-content: flex-start;
+  min-height: 24px;
+  border-radius: 4px;
+  font-size: inherit;
+  gap: 7px;
+}
+.reviewLegend .ringKey button:hover {
+  color: #21587d;
+  background: #edf4fa;
+}
+.reviewLegend .ringKey button i {
+  height: 4px;
+}
+.reviewLegend .ringKey svg {
+  width: 13px;
+  height: 13px;
+  color: #557282;
+}
+.reviewLegend .mainRoadToggle {
+  grid-column: 1 / -1;
+  width: 100%;
+  border-top: 1px solid #e0e6e7;
+  padding-top: 6px;
+  gap: 6px;
+  min-height: 32px;
+  color: #203d49;
+  font: inherit;
+  font-weight: 600;
+}
+.mainRoadToggle:is(:hover, :focus-visible) {
+  color: #00675f;
+}
+.reviewLegend .mainRoadToggle i {
+  width: 31px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: 9px;
+  background: #84949e;
+}
+.mainRoadToggle i::before {
+  content: '';
+  display: block;
+  margin: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.16s ease;
+}
+.reviewLegend .mainRoadToggle[aria-checked='true'] i {
+  background: #007569;
+}
+.mainRoadToggle[aria-checked='true'] i::before {
+  transform: translateX(13px);
+}
+.reviewing-roads .legend .mainRoadToggle:focus-visible {
+  outline: 2px solid #007569;
+  outline-offset: 3px;
+}
+.reviewHighway {
+  border-top: 2px solid;
+}
+.reviewMetro {
+  border-top: 2px solid;
+  position: relative;
+}
+.reviewMetro::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: calc(50% - 4px);
+  border: 2px solid;
+  border-radius: 50%;
+  background: white;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+}
+.reviewRank1 {
+  border-top: 4px solid;
+}
+.reviewRank2 {
+  border-top: 2px solid;
+}
+.reviewing-roads .mapbox {
+  background: #fafaf9;
+}
+.reviewing-roads .legend:empty {
+  display: none;
+}
+.reviewBusPopup .maplibregl-popup-content {
+  font:
+    12px/1.55 'Be Vietnam Pro',
+    Arial,
+    sans-serif;
+  padding: 12px 14px;
+  border-radius: 10px;
+  box-shadow: 0 3px 14px #142b3b26;
+  color: #203d49;
+}
+.reviewBusPopup strong {
+  margin-right: 20px;
+}
+.reviewBusPopup strong + div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+  overflow-y: auto;
+  max-height: min(160px, 29vh);
+}
+.reviewBusPopup button[aria-pressed] {
+  min-width: 35px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  color: #86470c;
+  background: #fff2e2;
+  font-weight: 600;
+}
+.reviewBusPopup button[aria-pressed]:is(:hover, [aria-pressed='true']) {
+  background: #153e55;
+  color: #fff;
+}
+.reviewBusPopup [aria-live]:not(:empty) {
+  margin-top: 8px;
+}
+.reviewBusPopup .maplibregl-popup-close-button {
+  width: 29px;
+  height: 29px;
+  font-size: 18px;
+  justify-content: center;
+}
+.reviewing-roads .maplibregl-ctrl-scale {
+  margin: 0 41px 12px 0;
+  background: #ffffffbf;
+  border-color: #697e88;
+  color: #334e5b;
+  font-size: 10px;
+}
+@media (max-width: 740px), (max-width: 900px) and (orientation: portrait) {
+  .roadViews {
+    margin-bottom: 5px;
+  }
+  .roadViews button {
+    min-height: 35px;
+  }
+  .reviewLegend {
+    width: 273px;
+    gap: 3px clamp(5px, 2vw, 12px);
+    font-size: 10px;
+  }
+  .legend .reviewLegend span {
+    font-size: inherit;
+    gap: 4px;
+  }
+  .reviewLegend .reviewCoverage {
+    padding-bottom: 5px;
+    column-gap: 6px;
+  }
+  .reviewLegend .serviceScale {
+    column-gap: 5px;
+  }
+  .reviewLegend .overlayModes button {
+    gap: 3px;
+    min-height: 27px;
+  }
+  .reviewLegend .overlayModes i {
+    width: 10px;
+  }
+  .reviewLegend .serviceScale strong {
+    display: block;
+    font-size: 10.5px;
+  }
+  .reviewLegend .reviewCoverage span {
+    font-size: 10.5px;
+  }
+  .reviewLegend i {
+    width: 14px;
+  }
+  .reviewLegend .ringKey button {
+    gap: 4px;
+  }
+  .reviewLegend .ringKey svg {
+    display: none;
+  }
+  .reviewLegend .mainRoadToggle {
+    padding-top: 4px;
+    font-size: 11px;
+  }
+  .reviewLegend .ringKey img {
+    width: 15px;
+    height: 15px;
+  }
+  .reviewing-roads .maplibregl-ctrl-scale {
+    margin: 0 32px 4px 0;
+  }
+}
+@media (max-width: 350px) {
+  .reviewing-roads .legend {
+    padding-inline: 6px;
+    bottom: 25px;
+  }
+  .reviewLegend {
+    font-size: 9.5px;
+    column-gap: 5px;
+  }
+  .reviewLegend i {
+    width: 11px;
+  }
+}

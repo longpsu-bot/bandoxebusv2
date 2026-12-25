@@ -1,5 +1,5 @@
 import { ContextMap } from './context-map'
-import maplibregl, { Map as GL, GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl'
+import maplibregl, { Map as GL, GeoJSONSource, LngLatBoundsLike, ScaleControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {
   TerraDraw,
@@ -31,9 +31,16 @@ import {
   stopLabels,
 } from './model'
 import { addPointIcons } from './points'
+import { roadInk } from './road-palette'
+import { closestCodes, reviewBusPaths, splitZoom } from './review-buses'
+import { installRings, ringLayers } from './ring-roads'
 import { StrandSource, type Segment } from './strand-source'
 import { detailLevel, displayPath } from './curves'
 import type { Geometry, FeatureCollection } from 'geojson'
+import {
+  installRoadReview, installReviewLabels, installDongNai,
+  roadViews, setReviewData, showRoadReview, type ReviewData,
+} from './corridor-map'
 export type Pick = { kind: string; id: any; dir?: number }
 export type Corridor = Segment & { center: XY; zoom: number; street: string }
 const family = ['Arial']
@@ -42,6 +49,10 @@ const round = { 'line-cap': 'round', 'line-join': 'round' }
 const txt = { 'text-font': family, 'text-field': ['get', 'n'], 'text-size': 12, 'text-padding': 7 }
 const halo = { 'text-color': '#465b62', 'text-halo-color': '#f9faf8', 'text-halo-width': 1.7 }
 const zoom = (...values: any[]) => ['interpolate', ['linear'], ['zoom'], ...values]
+// MRT1 and Võ Nguyên Giáp share a few pixels in overview. Displace the
+// reference symbol and its stops together, returning to true position up close.
+const railOffset = zoom(8, ['literal', [-2.5, -2.5]], 11, ['literal', [-3.6, -3.6]],
+  12.5, ['literal', [-3.6, -3.6]], 14.5, ['literal', [0, 0]])
 const widthAt = (base: number, local: number, trunk: number) => [
   'match',
   ['get', 'style'],
@@ -98,6 +109,11 @@ const pointFeature = (s: Stop) => {
 export const HOME: XY = [106.699, 10.803]
 export type Drawing = 'polygon' | 'circle' | 'rectangle' | 'edit' | ''
 export class Atlas {
+  private reviewData?: ReviewData
+  private reviewActive = false
+  private mainOnly = true
+  private busPopup?: maplibregl.Popup
+  private reviewScale = new ScaleControl({ maxWidth: 76, unit: 'metric' })
   map: GL
   ready = false
   draw?: TerraDraw
@@ -185,13 +201,17 @@ export class Atlas {
     })
     m.on('click', (e) => {
       if (this.tool || this.floating) return
+      this.busPopup?.remove()
       this.strands.cancelInspect()
       const hit = this.hit(e.point, 5)
       if (this.context.pick(e.point, !hit.length)) {
         this.hideTip()
         return
       }
-      if (!this.session?.route && hit[0]?.kind === 'route') {
+      if (hit[0]?.kind === 'road-bus') {
+        this.onPick([])
+        this.inspectBus(e.lngLat, hit.map(v => v.id))
+      } else if (!this.session?.route && hit[0]?.kind === 'route') {
         const p = e.point
         const names = new Set(
           m
@@ -260,6 +280,8 @@ export class Atlas {
         if (v.kind === 'ward') text = nameOf(store.w.get(v.id)!)
         if (v.kind === 'cluster') text = v.id.label + ' · Bấm để phóng to'
         if (v.kind === 'road') text = store.roads.find((x) => x.id === v.id)?.name || ''
+        if (v.kind === 'road-bus') text = a.length + ' tuyến buýt · ' + a.slice(0, 5).map(r => r.id).join(', ') +
+          (a.length > 5 ? '…' : '') + ' · Bấm để xem'
         m.getCanvas().style.cursor = 'pointer'
         this.tooltip.hidden = false
         this.tooltip.textContent = text
@@ -274,6 +296,42 @@ export class Atlas {
     })
     m.on('movestart', () => this.hideTip())
     m.getCanvas().addEventListener('mouseleave', () => this.hideTip())
+  }
+  private inspectBus(at: maplibregl.LngLat, codes: string[]) {
+    const root = document.createElement('div')
+    const title = document.createElement('strong')
+    title.textContent = codes.length + ' tuyến buýt qua đoạn này'
+    const list = document.createElement('div')
+    const detail = document.createElement('div')
+    detail.setAttribute('aria-live', 'polite')
+    root.append(title, list, detail)
+    const highlight = (code: string) => {
+      const route = this.store.r.get(code)
+      const paths = reviewBusPaths(route ? [route] : [], this.reviewData?.busBands)
+      if (this.mainOnly) paths.features = paths.features.filter(f => f.properties.rank <= 2)
+      this.data('reviewItinerary', paths)
+      detail.textContent = route?.name ?? ''
+      list.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === code)))
+    }
+    for (const code of codes.sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }))) {
+      const button = document.createElement('button')
+      button.textContent = code
+      button.setAttribute('aria-pressed', 'false')
+      button.onclick = () => highlight(button.getAttribute('aria-pressed') === 'true' ? '' : code)
+      list.append(button)
+    }
+    if (codes.length === 1) highlight(codes[0])
+    const popup = new maplibregl.Popup({
+      className: 'reviewBusPopup', offset: 12, closeOnClick: false, closeOnMove: true, maxWidth: '254px',
+    })
+    popup.on('close', () => {
+      this.busPopup = undefined
+      this.data('reviewItinerary', fc([]))
+    })
+    root.onkeydown = e => {
+      if (e.key === 'Escape') popup.remove()
+    }
+    this.busPopup = popup.setLngLat(at).setDOMContent(root).addTo(this.map)
   }
   details() {
     if (this.loadedLayers || !this.ready || this.map.getZoom() < 12.5) return
@@ -292,11 +350,14 @@ export class Atlas {
   hit(p: maplibregl.Point, n: number): Pick[] {
     if (!this.ready) return []
     const { mode, scope } = this.session || {}
+    const overview = this.reviewActive && this.map.getZoom() < splitZoom
     const layers =
       mode === 'wards' && !scope && !this.session?.route
         ? ['wardsFill']
         : mode === 'roads' && !scope && !this.session?.route
-          ? ['axis']
+          ? this.reviewActive
+            ? ['review-terminals', ...(overview ? ['review-overview'] : ['review-bus', 'ring-lit', 'review-bus-below']), 'road-stations', 'road-station-names']
+            : ['axis']
           : [
               'pinIcon',
               'marker',
@@ -315,7 +376,8 @@ export class Atlas {
               'activeLine',
               ...(mode === 'wards' && !this.session?.route ? ['wardsFill'] : []),
             ]
-    const items = this.map.queryRenderedFeatures(
+    const direct = this.reviewActive ? this.map.queryRenderedFeatures(p, { layers }) : []
+    const items = direct.length ? direct : this.map.queryRenderedFeatures(
       [
         [p.x - n, p.y - n],
         [p.x + n, p.y + n],
@@ -325,6 +387,20 @@ export class Atlas {
     for (const key of layers) {
       const a = items.filter((it) => it.layer.id === key)
       if (a.length) {
+        if (key === 'review-overview') {
+          // Only pick from an actual visible spine. Resolve the nearest detailed
+          // carriageway within the overview buffer, never pool crossing codes.
+          const radius = Math.ceil(40 / (78271.52 * Math.cos(this.map.unproject(p).lat * Math.PI / 180) / 2 ** this.map.getZoom())) + n
+          const detail = this.map.queryRenderedFeatures(
+            [[p.x - radius, p.y - radius], [p.x + radius, p.y + radius]],
+            { layers: ['review-bus', 'review-bus-below'] },
+          )
+          return closestCodes(detail, this.map.unproject(p)).map(id => ({ kind: 'road-bus', id }))
+        }
+        if (key === 'review-bus' || key === 'ring-lit' || key === 'review-bus-below') {
+          const lines = items.filter(it => ['review-bus', 'ring-lit', 'review-bus-below'].includes(it.layer.id))
+          return closestCodes(lines, this.map.unproject(p)).map(id => ({ kind: 'road-bus', id }))
+        }
         if (key.endsWith('Cluster')) {
           const t = key === 'ticketCluster',
             p = a[0].properties
@@ -342,7 +418,7 @@ export class Atlas {
         const kind =
           key === 'station' || key === 'stationName' || key === 'metroIcon'
             ? 'station'
-            : ['walkEnd', 'stopIcon', 'hubIcon', 'pinIcon'].includes(key)
+            : ['walkEnd', 'stopIcon', 'hubIcon', 'pinIcon', 'review-terminals', 'road-stations','road-station-names'].includes(key)
               ? 'stop'
               : key === 'wardsFill'
                 ? 'ward'
@@ -370,7 +446,7 @@ export class Atlas {
     const next = detailLevel(this.map.getZoom())
     if (!this.ready || next === this.level) return
     this.level = next
-    if (this.lastView?.metro) this.data('rail', this.railLine())
+    if (this.lastView?.metro || this.reviewActive) this.data('rail', this.railLine())
     if (this.session?.route) this.drawFocus()
   }
   private drawFocus() {
@@ -409,9 +485,19 @@ export class Atlas {
     this.level = detailLevel(m.getZoom())
     const paths = { tolerance: 0.065, maxzoom: 18 }
     this.strands.install()
-    for (const id of ['scope', 'axes', 'pin', 'outside', 'section']) source(id)
+    for (const id of ['scope', 'axes', 'pin', 'outside', 'section', 'roadLocation']) source(id)
     source('focus', fc([]), paths)
     source('hubs', fc(d.stops.filter((s) => ['metro', 'terminal'].includes(stopKind(s))).map(pointFeature)))
+    // The source also categorizes schools and parking lots used as termini as "Bến xe".
+    const terminals = d.stops.filter(s => stopKind(s) === 'terminal' && /^Bến xe\s/i.test(s.name))
+    source('roadTerminals', fc(terminals.map(s => {
+      const regional = /^Bến xe (Miền |Biên Hòa|An Sương|Củ Chi|khách Bình Dương|Vũng Tàu|KCN Nhơn Trạch)/i.test(s.name)
+      return ft(pt(s.xy), {
+        key: s.id, n: s.name.replace(/^Bến xe (buýt |khách )?/i, 'BX '),
+        min: regional ? 7 : s.routes.length >= 6 ? 10 : 11,
+        rank: (regional ? 0 : 100) - s.routes.length,
+      })
+    })))
     source('rail', this.railLine(), paths)
     source(
       'railStops',
@@ -481,14 +567,43 @@ export class Atlas {
       'line-dasharray': [3, 3],
     })
     add('city', 'line', 'city', { 'line-width': 2, 'line-color': '#53766f', 'line-opacity': 0.85 })
+    // In the roads view MRT1 is a landmark. Keep its track, stops and name
+    // below the road casings, independently of the separate Metro view.
+    add('road-metro', 'line', 'rail', {
+      'line-width': zoom(8.77, 1.15, 10.48, 2.25, 12.82, 2.25, 15, 3.2),
+      'line-color': roadInk.metro,
+    }, round)
+    add('road-stations', 'circle', 'railStops', {
+      'circle-radius': zoom(9, 1.1, 11, 1.9, 15, 3.5),
+      'circle-color': '#fff',
+      'circle-stroke-width': zoom(9, 1, 12, 1.4, 15, 2),
+      'circle-stroke-color': roadInk.metro,
+    }, {}, { minzoom: 9.5 })
+    add('road-station-names', 'symbol', 'railStops', {
+      'text-color': roadInk.metro, 'text-halo-color': roadInk.land, 'text-halo-width': 1.85,
+    }, {
+      ...txt, 'text-variable-anchor': ['top-left', 'bottom-right', 'top', 'bottom'],
+      'text-radial-offset': 1.15, 'text-size': 11,
+    }, { minzoom: 12 })
+    const anchors = new Set(['Sài Gòn', 'Củ Chi', 'Thủ Dầu Một', 'Cần Giờ', 'Bà Rịa', 'Vũng Tàu', 'Côn Đảo', 'Bến Cát'])
+    const towns = new Set(['Bàu Bàng', 'Tân Uyên', 'Dĩ An', 'Nhà Bè', 'Hóc Môn', 'Thủ Đức', 'Bình Chánh', 'Phú Mỹ', 'Long Sơn', 'Xuyên Mộc', 'Hiệp Phước', 'Dầu Tiếng', 'Ngãi Giao', 'Bình Châu', 'Hồ Tràm', 'Phú Giáo', 'Long Hải'])
+    installRoadReview(m, d.wards.map(w => {
+      const major = anchors.has(w.name)
+      const min = major ? 7 : towns.has(w.name) ? 9 : 11
+      return { type: 'Feature', geometry: { type: 'Point', coordinates: w.center! }, properties: { n: w.name, major, min } }
+    }))
     add('scopeBg', 'fill', 'scope', { 'fill-color': '#04b698', 'fill-opacity': 0.08 })
     const chosen = ['==', ['get', 'selected'], true]
-    add('axisEdge', 'line', 'axes', { 'line-color': 'white', 'line-width': ['case', chosen, 17, 9] }, round)
+    const regional = ['in', ['get', 'key'], ['literal', ['VD2', 'QL1D', 'QL1N', 'QL13', 'QL22', 'QL50']]]
+    add('axisEdge', 'line', 'axes', { 'line-color': 'white', 'line-width': ['case', chosen, 17, regional, 8, 5] }, round)
     add(
       'axis',
       'line',
       'axes',
-      { 'line-color': ['case', chosen, '#c06a0a', '#255eaa'], 'line-width': ['case', chosen, 13, 5.5] },
+      {
+        'line-color': ['case', chosen, '#c06a0a', regional, '#174d8b', '#32769a'],
+        'line-width': ['case', chosen, 13, regional, 5.5, 2.8],
+      },
       round,
     )
     add('axisBand', 'line', 'axes', { 'line-color': '#ffd264', 'line-width': 10 }, round, { filter: chosen })
@@ -597,6 +712,12 @@ export class Atlas {
     )
     add('railCase', 'line', 'rail', { 'line-color': '#fff', 'line-width': 8 }, round)
     add('railLine', 'line', 'rail', { 'line-color': '#2256ab', 'line-width': 4.5 }, round)
+    const polygon = ['==', ['geometry-type'], 'Polygon']
+    add('road-location', 'line', 'roadLocation', {
+      'line-color': roadInk.selection,
+      'line-width': ['case', polygon, 2, 12],
+      'line-opacity': ['case', polygon, 0.88, 0.38],
+    }, round)
     add('walkCase', 'line', 'walk', { 'line-color': 'white', 'line-width': 8 }, round)
     add(
       'walkPath',
@@ -716,6 +837,11 @@ export class Atlas {
       stretchX: [[14, 66]],
       stretchY: [[12, 30]],
     })
+    installReviewLabels(m)
+    installRings(m)
+    // Show unmatched eBMS geometry even where a wider OSM road runs underneath.
+    m.moveLayer('review-bus-local', 'review-bus')
+    m.moveLayer('road-location', 'review-bus')
     const badgeLayout = {
       ...txt,
       'text-font': ['Arial Bold'],
@@ -944,6 +1070,7 @@ export class Atlas {
     this.onReady()
   }
   toolChange(mode: Drawing, scope?: Scope) {
+    if (mode) this.busPopup?.remove()
     if (!this.draw) return
     this.draw.setMode('static')
     this.draw.clear()
@@ -975,7 +1102,9 @@ export class Atlas {
     this.shown.set(key, v)
     this.map.setLayoutProperty(key, 'visibility', v ? 'visible' : 'none')
   }
-  update(sel: Selection, view: View, layers: Visibility, palette: ColorMode, pinned = '') {
+  update(sel: Selection, view: View, layers: Visibility, palette: ColorMode, pinned = '',
+    review?: { active: boolean; data?: ReviewData },
+  ) {
     const multi = palette !== 'single'
     if (!this.ready) return
     const m = this.map,
@@ -990,10 +1119,58 @@ export class Atlas {
     this.lastView = view
     const wardMode = mode === 'wards' && !scope && !route
     const roadMode = mode === 'roads' && !route
+    const reviewActive = roadMode && !scope && !!review?.active
+    const layoutChanged = this.reviewActive !== reviewActive
+    // The road overview uses the whole viewport. Resize before computing
+    // camera bounds so a subsequent ResizeObserver event cannot stop the fit.
+    if (layoutChanged) m.resize()
+    const hasReview = reviewActive && !!review?.data
+    const useReviewRoads = hasReview && layers.roads
+    const useReviewBuses = hasReview && layers.network
+    if (!useReviewBuses || this.mainOnly !== layers.mainOnly) this.busPopup?.remove()
+    this.mainOnly = layers.mainOnly
+    const ringOverview = roadMode && !scope && !!review?.data && layers.roads
+    if (review?.data && review.data !== this.reviewData) {
+      setReviewData(m, review.data)
+      this.reviewData = review.data
+    }
+    if (this.reviewActive !== reviewActive) {
+      if (reviewActive) this.data('rail', this.railLine())
+      if (reviewActive) m.addControl(this.reviewScale, 'bottom-right')
+      else m.removeControl(this.reviewScale)
+      if (reviewActive && !m.getSource('dongNai')) installDongNai(m)
+      m.setPaintProperty('ground', 'background-color', reviewActive ? roadInk.outside : '#f7f8f7')
+      m.setPaintProperty('city', 'line-color', reviewActive ? roadInk.muted : '#53766f')
+      m.setPaintProperty('city', 'line-opacity', reviewActive ? 0.5 : 0.85)
+      m.setPaintProperty('city', 'line-width', reviewActive ? zoom(8.77, 1.1, 10.48, 0.7) : 2)
+      m.setPaintProperty('terrain', 'fill-color', ['match', ['get', 'kind'], 'park', reviewActive ? roadInk.park : '#dfeee2', reviewActive ? roadInk.water : '#b9dfef'])
+      m.setPaintProperty('zone', 'fill-color', reviewActive ? roadInk.land : '#f3f5f4')
+      m.setPaintProperty('substreet', 'line-opacity', reviewActive ? 0.74 : 0.85)
+    }
+    this.reviewActive = reviewActive
+    this.show('road-location', reviewActive)
+    if (reviewActive) m.setFilter('road-location', layers.roads ? null : ['==', ['geometry-type'], 'Polygon'])
+    for (const id of ['road-metro', 'road-stations', 'road-station-names'])
+      this.show(id,reviewActive && layers.metroLine && (id!=='road-station-names' || layers.labels))
+    if (reviewActive) {
+      const shift = layers.roads ? railOffset : [0, 0]
+      m.setPaintProperty('road-metro', 'line-translate', shift)
+      m.setPaintProperty('road-stations', 'circle-translate', shift)
+      m.setPaintProperty('road-station-names', 'text-translate', shift)
+    }
+    for (const id of ringLayers) {
+      const label = id === 'ring-badges' || id === 'ring-planned-name' || id === 'ring-south-name' || id === 'ring-works'
+      this.show(id, ringOverview && (!label || layers.labels) &&
+        (reviewActive || !['ring-outer', 'ring-road','ring-case','ring-south-name'].includes(id)))
+    }
+    this.show('ring-stats', ringOverview && !reviewActive)
+    this.show('ring-lit', useReviewRoads && useReviewBuses)
+    showRoadReview(m, useReviewRoads, reviewActive, useReviewBuses, layers.labels, layers.mainOnly)
+    for (const id of ['axisEdge', 'axis', 'axisBand']) this.show(id, !reviewActive)
     const metro = view.metro
     const showV = layers.volume && !route && !metro
     const showS = layers.stops && (!roadMode || !!scope)
-    const showRoutes = layers.network
+    const showRoutes = layers.network && !reviewActive
     const background =
       !metro && (!!route || wardMode || (roadMode && !scope) || (showV && (!scope || sel.tab === 'tickets')))
     const soft = background || showV || !!metro || showS
@@ -1028,7 +1205,9 @@ export class Atlas {
       ? this.store.s.get(metro.walk.stop)!.routes.filter((c) => metro.current?.codes.has(c))
       : view.visible.map((r) => r.code)
     m.setPaintProperty('hubIcon', 'text-opacity', layers.labels ? zoom(11.5, 0, 11.9, 1) : 0)
-    this.show('hubIcon', layers.hubs && !showS && !showV && !metro && !route && !sel.filter)
+    this.show('hubIcon', layers.hubs && !roadMode && !showS && !showV && !metro && !route && !sel.filter)
+    this.show('review-terminals', reviewActive && layers.hubs)
+    m.setPaintProperty('review-terminals', 'text-opacity', layers.labels ? zoom(9.4, 0, 9.8, 1) : 0)
     for (const id of ['railLine', 'railCase', 'station', 'stationName', 'metroIcon'])
       this.show(id, !!metro && (id !== 'stationName' || layers.labels))
     if (metro && !priorMetro) this.data('rail', this.railLine())
@@ -1120,8 +1299,8 @@ export class Atlas {
     this.show('scopeBg', !this.tool)
     this.show('scopeLine', !this.tool)
     this.show('wardsBorder', layers.wards || wardMode)
-    this.show('wardNames', layers.labels && (!metro || !!metro.current))
-    this.show('roadNames', layers.labels && layers.roads)
+    this.show('wardNames', layers.labels && (!metro || !!metro.current) && !reviewActive)
+    this.show('roadNames', layers.labels && layers.roads && !useReviewRoads)
     this.pinned = showRoutes && !route ? pinned : ''
     this.show('badge', showRoutes && !route && layers.codes)
     this.show('focusedCode', !!route && layers.codes)
@@ -1131,7 +1310,8 @@ export class Atlas {
       this.badgeFilter = this.pinned
     }
     if (this.pinned) this.hover(this.pinned)
-    for (const l of ['substreet', 'streetEdge', 'street', 'principal']) this.show(l, layers.roads)
+    this.show('substreet', reviewActive ? (useReviewRoads || useReviewBuses) && !layers.mainOnly : layers.roads)
+    for (const l of ['streetEdge', 'street', 'principal']) this.show(l, layers.roads && !reviewActive)
     for (const l of ['ticketCluster', 'ticketNumber', 'tickets']) this.show(l, showV)
     for (const l of ['stopCluster', 'stopNumber', 'stopHalo', 'stops', 'stopIcon', 'stopNames'])
       this.show(l, showS && (l !== 'stopNames' || layers.labels))
@@ -1156,7 +1336,10 @@ export class Atlas {
     else if (route && (route !== before?.route || sel.dir !== before?.dir))
       this.fit({ type: 'MultiLineString', coordinates: variants.map((v) => v.coords) })
     else if (scope && scope !== before?.scope && mode !== 'area') this.fit(scope.geometry)
-    else if (mode !== before?.mode && !scope && !route && !this.firstLoad) this.home()
+    else if ((layoutChanged || mode !== before?.mode) && !scope && !route) {
+      if (roadMode) this.roadHome(this.firstLoad ? 0 : 480)
+      else if (!this.firstLoad) this.home(layoutChanged ? 0 : 480)
+    }
     this.firstLoad = false
   }
   markSection(section?: Corridor) {
@@ -1237,14 +1420,32 @@ export class Atlas {
       duration: 450,
     })
   }
-  home() {
+  locateRoad(geometry?:Geometry) {
+    if (!this.ready) return
+    this.data('roadLocation',fc(geometry ? [ft(geometry)] : []))
+    if (geometry) this.fit(geometry)
+  }
+  home(duration = 480) {
     this.map.easeTo({
       center: HOME,
       zoom: this.map.getContainer().offsetWidth < 600 ? 10.45 : 10.85,
-      duration: 480,
+      duration,
+    })
+  }
+  roadHome(duration = 480, region: keyof typeof roadViews = 'Hai vành đai') {
+    this.map.resize()
+    const { clientWidth, clientHeight } = this.map.getContainer()
+    const mobile = clientWidth < 560
+    const side = mobile ? 22 : 64
+    const rings = region === 'Hai vành đai'
+    const top = Math.min(clientHeight * 0.22, mobile ? 70 : rings ? 52 : 94)
+    const bottom = Math.min(clientHeight * 0.24, mobile ? 96 : rings ? 46 : 105)
+    this.map.fitBounds(roadViews[region], {
+      padding: { top, bottom, left: side, right: side }, duration, linear: true,
     })
   }
   destroy() {
+    this.busPopup?.remove()
     clearTimeout(this.fitTimer)
     this.resize.disconnect()
     this.draw?.stop()
