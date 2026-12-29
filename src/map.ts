@@ -1451,14 +1451,16 @@ export class Atlas {
     const coords = station
       ? [station.xy, ...(metro.walk ? metro.walk.path : metro.walks.flatMap((w) => w.path))]
       : metro.stations.map((a) => a.station.xy)
-    const small = this.map.getContainer().offsetWidth < 560
-    const h = this.map.getContainer().clientHeight
+    const { clientWidth: w, clientHeight: h } = this.map.getContainer()
+    const small = w < 560
+    // Keep the destination label clear of the zoom controls on narrow screens.
+    const walkLabel = small && this.minimal && metro.walk ? Math.min(66, w * 0.2) : 0
     this.map.fitBounds(bounds({ type: 'MultiPoint', coordinates: coords }) as LngLatBoundsLike, {
       padding: {
         top: Math.min(h * 0.38, small ? 78 : 100),
         bottom: Math.min(h * 0.29, small ? (this.minimal ? 76 : 60) : 84),
-        left: small ? 44 : 110,
-        right: small ? 72 : 112,
+        left: small ? Math.max(44, walkLabel) : 110,
+        right: small ? Math.max(72, walkLabel + 52) : 112,
       },
       maxZoom: metro.walk ? 17.7 : 16.1,
       duration,
