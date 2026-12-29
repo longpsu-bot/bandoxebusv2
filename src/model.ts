@@ -122,6 +122,7 @@ export type Selection = {
   filter: string
 }
 export type Visibility = {
+  minimal: boolean
   roads: boolean
   labels: boolean
   codes: boolean

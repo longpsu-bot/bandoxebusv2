@@ -129,6 +129,7 @@ const defaults = (mode: Mode): Selection => ({
   filter: '',
 })
 const layersFor = (s: Selection): Visibility => ({
+  minimal: true,
   wards: s.mode === 'wards',
   labels: true,
   codes: false,
@@ -242,7 +243,7 @@ function App({ db }: { db: Store }) {
     find('')
     setPage(0)
     setPopup('')
-    setLayers(layersFor(sel))
+    setLayers(old => ({ ...layersFor(sel), minimal: old.minimal }))
   }
   const view = useMemo(() => db.view(sel), [db, sel])
   const types = useMemo(() => {
@@ -357,6 +358,7 @@ function App({ db }: { db: Store }) {
       ...(next.mode === 'area' && active.length ? { volume: false } : {}),
       centerline: old.centerline,
       codes: old.codes,
+      minimal: old.minimal,
     }))
   }
   function home(m: Mode) {
@@ -1122,6 +1124,7 @@ function App({ db }: { db: Store }) {
                     ...(route && !['MRT1', 'SWB1'].includes(route.code)
                       ? { centerline: 'Bám tim đường' }
                       : {}),
+                    minimal: 'Nét vẽ tối giản',
                   }).map(([k, v]) => (
                     <button
                       key={k}
@@ -1283,7 +1286,7 @@ function App({ db }: { db: Store }) {
             ) : view.metro ? (
               <>
                 <span>
-                  <PointIcon kind="metro" size={21} />
+                  {layers.minimal ? <i className="railKey" /> : <PointIcon kind="metro" size={21} />}
                   Metro số 1
                 </span>
                 {view.metro.walk && (
@@ -1345,7 +1348,12 @@ function App({ db }: { db: Store }) {
                 </span>
               </>
             )}
-            {pointLegend.map(({ kind }) => (
+            {(route || view.metro) && layers.minimal && layers.stops && view.stops.length > 0 ? (
+              <>
+                <span><i className="stopKey" style={{ borderColor: route ? ink(route.code) : '#00776b' }} />Điểm dừng</span>
+                {route && <span><i className="endKey" />Đầu, cuối tuyến</span>}
+              </>
+            ) : pointLegend.map(({ kind }) => (
               <span key={kind}>
                 <PointIcon kind={kind} size={21} />
                 {stopLabels[kind]}

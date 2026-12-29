@@ -213,6 +213,16 @@ def test():
             state('metro')
             assert loc('.stats b').all_text_contents()==['14','103','80']
             assert p.url.endswith('#metro')
+            click('.layerBtn')
+            style = loc('[data-layer=minimal]')
+            expect(style).to_have_attribute('aria-pressed','true')
+            style.click()
+            expect(loc('.legend .railKey')).to_have_count(0)
+            expect(loc('.legend img[alt="Ga metro"]')).to_have_count(1)
+            style.click()
+            expect(loc('.legend .railKey')).to_be_visible()
+            click('.layerBtn')
+            assert loc('.stats b').all_text_contents()==['14','103','80']
             photo('metro')
             click('.railStation')
             expect(loc('h1')).to_have_text('Ga Bến Thành')
@@ -276,6 +286,12 @@ def test():
                 assert loc('.stats b').nth(1).inner_text()=='80'
                 stats=loc('.stats').inner_text()
                 click('.layerBtn')
+                expect(loc('.legend .endKey')).to_be_visible()
+                style.click()
+                expect(loc('.legend .endKey')).to_have_count(0)
+                assert loc('.stats').inner_text()==stats
+                style.click()
+                expect(loc('.legend .endKey')).to_be_visible()
                 align=loc('.layerDrop button:has-text("Bám tim đường")')
                 expect(align.locator('i.checked')).to_have_count(1)
                 align.click()

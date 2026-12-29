@@ -452,6 +452,24 @@ kbd {
 .busLine {
   border-color: #007c73;
 }
+.legend .stopKey, .legend .endKey, .legend .railKey::after {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 2px solid #23394a;
+  border-radius: 50%;
+  background: white;
+}
+.legend .endKey { width: 13px; height: 13px; }
+.legend .railKey {
+  display: grid;
+  place-content: center;
+  width: 25px;
+  height: 4px;
+  background: #2256ab;
+}
+.legend .railKey::after { content: ''; width: 11px; height: 11px; }
 .selectedAxis {
   border-top: 5px solid #ffcc5b;
   outline: 1px solid #bc6e17;
