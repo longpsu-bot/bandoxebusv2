@@ -58,6 +58,8 @@ def test():
             combined_colors=legend_colors()
             assert combined_colors==['rgb(8, 107, 107)']
             expect(loc('.ringKey button')).to_have_count(2)
+            expect(loc('.ringKey span')).to_have_text('Thi công')
+            expect(loc('.ringKey .ringPending')).to_have_css('border-top-style','dashed')
             click('.ringKey button')
             inp=loc('.search input')
             expect(inp).to_have_attribute('placeholder','Tìm đường, khu vực, xã, phường…')

@@ -113,6 +113,11 @@
 .reviewLegend .ringKey button i {
   height: 4px;
 }
+.reviewLegend .ringPending {
+  min-width: 16px;
+  border-top: 3px dashed;
+  border-radius: 0;
+}
 .reviewLegend .ringKey svg {
   width: 13px;
   height: 13px;
@@ -288,10 +293,6 @@
   .reviewLegend .mainRoadToggle {
     padding-top: 4px;
     font-size: 11px;
-  }
-  .reviewLegend .ringKey img {
-    width: 15px;
-    height: 15px;
   }
   .reviewing-roads .maplibregl-ctrl-scale {
     margin: 0 32px 4px 0;

@@ -1200,7 +1200,7 @@ export class Atlas {
       m.setPaintProperty('road-station-names', 'text-translate', shift)
     }
     for (const id of ringLayers) {
-      const label = id === 'ring-badges' || id === 'ring-planned-name' || id === 'ring-south-name' || id === 'ring-works'
+      const label = id === 'ring-badges' || id === 'ring-planned-name' || id === 'ring-south-name'
       this.show(id, ringOverview && (!label || layers.labels) &&
         (reviewActive || !['ring-outer', 'ring-road','ring-case','ring-south-name'].includes(id)))
     }

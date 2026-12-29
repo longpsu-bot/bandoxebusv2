@@ -10,7 +10,6 @@ export const ringLayers = [
   'ring-case',
   'ring-road',
   'ring-project',
-  'ring-works',
   'ring-outer',
   'ring-badges',
   'ring-planned-name',
@@ -113,34 +112,6 @@ export function installRings(map: LibreMap) {
     'review-outline',
   )
 
-  // One combined, collision-tested sign per work segment. The compact
-  // version fits inside the two beltways on portrait screens.
-  map.addLayer({
-    id: 'ring-works',
-    type: 'symbol',
-    source: 'ringRoads',
-    filter: ['all', ['has', 'works'], ['>=', ['zoom'], ['case', ['==', ['get', 'min'], 9], 8, 11]]],
-    layout: {
-      visibility: 'none',
-      'icon-image': [
-        'step',
-        ['zoom'],
-        'place-works-small',
-        10,
-        ['concat', 'place-works-', ['to-string', ['get', 'ring']]],
-      ],
-      'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.84, 10, 0.93, 12, 1],
-      'icon-offset': [
-        'step',
-        ['zoom'],
-        ['match', ['get', 'ring'], 2, ['literal', [29, -29]], ['literal', [57, 15]]],
-        10,
-        ['match', ['get', 'ring'], 2, ['literal', [12, -34]], ['literal', [-80, 0]]],
-      ],
-      'icon-padding': 4,
-      'symbol-sort-key': ['get', 'min'],
-    },
-  })
   // Keep an uninterrupted blue rim under the service layer even when the
   // central stroke is narrow. The road casings change order at zoom 13.
   map.addLayer(

@@ -34,9 +34,6 @@ export async function addPointIcons(map: GL) {
       ...icons,
       'ring-2': symbolUrl('ring-2'),
       'ring-3': symbolUrl('ring-3'),
-      'works-2': symbolUrl('works-2'),
-      'works-3': symbolUrl('works-3'),
-      'works-small': symbolUrl('works-small'),
     }).map(async ([key, url]) => {
       const img = new Image()
       img.src = url

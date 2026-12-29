@@ -77,9 +77,9 @@ export function RoadReviewLegend({
                 <ZoomIn />
               </button>
             ))}
-            <span title="Đoạn có thẻ thi công trong dữ liệu OpenStreetMap">
-              <img src={symbolUrl('works')} width="19" height="19" alt="" />
-              Đang thi công
+            <span title="Đoạn vành đai đang thi công theo dữ liệu OpenStreetMap">
+              <i className="ringPending" style={{ borderColor: roadInk.muted }} />
+              Thi công
             </span>
           </div>
         </>
