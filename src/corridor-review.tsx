@@ -24,6 +24,9 @@ export function RoadReviewLegend({
   roads,
   metro,
   mainOnly,
+  labels,
+  toggleLabels,
+  toggleBus,
   setOverlay,
   toggleMain,
   zoom,
@@ -33,6 +36,9 @@ export function RoadReviewLegend({
   roads: boolean
   metro: boolean
   mainOnly: boolean
+  labels: boolean
+  toggleLabels: () => void
+  toggleBus: () => void
   setOverlay: (roads: boolean, bus: boolean) => void
   toggleMain: () => void
   zoom: (region: 'Vành đai 2' | 'Hai vành đai') => void
@@ -93,7 +99,7 @@ export function RoadReviewLegend({
         )}
         {roads && (
           <span>
-            <i className="reviewHighway" style={{ borderColor: roadInk.highway }} />
+            <i className="reviewHighway" style={{ borderColor: roadInk.highway, backgroundColor: roadInk.highwayCore }} />
             Cao tốc
           </span>
         )}
@@ -119,9 +125,22 @@ export function RoadReviewLegend({
           className="busRoadToggle"
           role="switch"
           aria-checked={bus}
-          onClick={() => setOverlay(roads, !bus)}
+          aria-label="Trục có lộ trình xe buýt"
+          title="Tắt để xem trục đường màu xám"
+          onClick={toggleBus}
         >
-          Đường có buýt
+          Trục có buýt
+          <i aria-hidden="true" />
+        </button>
+        <button
+          className="roadLabelToggle"
+          role="switch"
+          aria-label="Nhãn bản đồ"
+          title="Hiện hoặc ẩn tên đường, địa danh, bến bãi và ga"
+          aria-checked={labels}
+          onClick={toggleLabels}
+        >
+          Nhãn
           <i aria-hidden="true" />
         </button>
       </div>

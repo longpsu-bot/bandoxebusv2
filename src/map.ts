@@ -33,7 +33,7 @@ import {
   stopLabels,
 } from './model'
 import { addPointIcons } from './points'
-import { addFacilityIcons, facilityById, facilityDetails, facilityIds, facilityLayers, showFacilities, type FacilityKey } from './road-facilities'
+import { addFacilityIcons, facilityById, facilityDetails, facilityIds, facilityLayers, showFacilities, siteDescription, type FacilityKey } from './road-facilities'
 import { roadInk } from './road-palette'
 import { closestCodes, reviewBusPaths, splitZoom } from './review-buses'
 import { installRings, ringLayers } from './ring-roads'
@@ -282,7 +282,8 @@ export class Atlas {
         let text = ''
         if (v.kind === 'facility') {
           const point = facilityById(v.id)
-          if (point) text = [point.name, point.status, point.area].filter(Boolean).join(' · ')
+          if (point && v.facility) text = [point.name, facilityLayers.find(l => l.key === v.facility)?.label,
+            siteDescription(point, v.facility), point.area].filter(Boolean).join(' · ')
         }
         if (v.kind === 'station') text = store.s.get(v.id)!.name
         if (v.kind === 'stop') {

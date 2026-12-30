@@ -227,6 +227,13 @@ function App({ db }: { db: Store }) {
   function setFacilitySelection(key: FacilityKey, selection: FacilitySelection) {
     setLayers(prev => ({ ...prev, facilities: { ...prev.facilities, [key]: selection } }))
   }
+  function toggleRoadBuses() {
+    keep('')
+    setLayers(prev => ({ ...prev, roads: prev.roads || prev.network, network: !prev.network }))
+  }
+  function toggleRoadLabels() {
+    setLayers(prev => ({ ...prev, labels: !prev.labels }))
+  }
   const axisIndex = useMemo(() => reviewActive && reviewData
     ? mainRoadIndex(reviewData, db.data.wards) : undefined, [reviewActive, reviewData, db])
   useEffect(() => {
@@ -1166,7 +1173,7 @@ function App({ db }: { db: Store }) {
                     </button>
                   )}
                   {Object.entries({
-                    network: reviewActive ? 'Đường có buýt' : route ? 'Hiện các tuyến khác' : 'Mạng tuyến',
+                    network: reviewActive ? 'Trục có lộ trình xe buýt' : route ? 'Hiện các tuyến khác' : 'Mạng tuyến',
                     ...(reviewActive ? { metroLine: 'Metro số 1' } : {}),
                     ...(!reviewActive ? { stops: 'Điểm dừng', volume: 'Vị trí ghi nhận vé', codes: 'Nhãn mã tuyến' } : {}),
                     ...(mode === 'network' && !route && !layers.stops && !layers.volume && !sel.filter
@@ -1174,7 +1181,7 @@ function App({ db }: { db: Store }) {
                       : {}),
                     wards: 'Ranh phường, xã',
                     roads: reviewActive ? 'Trục đường' : 'Đường giao thông',
-                    labels: 'Tên địa danh',
+                    labels: reviewActive ? 'Nhãn bản đồ' : 'Tên địa danh',
                     ...(route && !['MRT1', 'SWB1'].includes(route.code)
                       ? { centerline: 'Bám tim đường' }
                       : {}),
@@ -1191,6 +1198,8 @@ function App({ db }: { db: Store }) {
                         (k === 'wards' && mode === 'wards' && !scope)
                       }
                       onClick={() => {
+                        if (reviewActive && k === 'network') return toggleRoadBuses()
+                        if (reviewActive && k === 'labels') return toggleRoadLabels()
                         if (k === 'network') keep('')
                         setLayers({ ...layers, [k]: !layers[k as keyof Visibility] })
                       }}
@@ -1329,6 +1338,7 @@ function App({ db }: { db: Store }) {
             )}
             {reviewActive ? (
               <RoadReviewLegend bus={layers.network} roads={layers.roads}
+                labels={layers.labels} toggleLabels={toggleRoadLabels} toggleBus={toggleRoadBuses}
                 facilities={facilityLayers.some(l => layers.facilities[l.key].enabled)} metro={layers.metroLine}
                 setOverlay={(roads, network) => {
                   if (!network) keep('')

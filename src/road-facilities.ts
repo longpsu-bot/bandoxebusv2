@@ -36,26 +36,26 @@ export const facilityById = (id: string) => points.get(id)
 const grade = (p: Facility) => p.grade ? ' · Loại ' + p.grade : ''
 export const facilityIcon = (p: Facility, key: FacilityKey) => symbols[prefix(key) + p.icon]
 export const sitesFor = (key: FacilityKey) => inventory.points.filter(p => p[key])
+export const defaultSiteIds = (key: FacilityKey) => sitesFor(key)
+  .filter(p => key !== 'existing' || p.status !== 'Tạm')
+  .map(p => p.id)
+export function siteDescription(p: Facility, key: FacilityKey) {
+  if (key === 'qd568') return p.kind568 || p.category
+  if (key === 'cs9') return (p.kindCS9 || p.category) + (p.status === 'Tạm' ? ' · Tạm theo CS9' : '')
+  return p.category + grade(p) + ' · ' + p.status
+}
 export const projectSources = ['Trung tâm', 'QĐ 568', 'CS9', 'Nguồn khác'].map(name => {
   const sites = sitesFor('projects').filter(p => p.projectSource === name)
   return { name, color: sites[0]?.projectColor, count: sites.length }
 }).filter(s => s.count)
 export function defaultFacilities(existing = true): FacilityVisibility {
-  const layer = (key: FacilityKey) => ({ enabled: existing && (key === 'existing' || key === 'projects'), ids: sitesFor(key).map(p => p.id) })
+  const layer = (key: FacilityKey) => ({ enabled: existing && (key === 'existing' || key === 'projects'), ids: defaultSiteIds(key) })
   return { existing: layer('existing'), projects: layer('projects'), qd568: layer('qd568'), cs9: layer('cs9') }
 }
 
-// Recompute priority *after* applying the user's choices in each source.
-// A point hidden in one layer can still be selected in another.
+// Layer selection is independent. Only the total number of locations is unique.
 export function visibleSites(layers?: FacilityVisibility) {
-  const seen = new Set<string>()
-  return facilityLayers.map(({ key }) => {
-    const layer = layers?.[key]
-    if (!layer?.enabled) return []
-    const ids = layer.ids.filter(id => !seen.has(id))
-    for (const id of ids) seen.add(id)
-    return ids
-  })
+  return facilityLayers.map(({ key }) => layers?.[key].enabled ? layers[key].ids : [])
 }
 
 export async function addFacilityIcons(map: LibreMap) {
@@ -91,6 +91,7 @@ export function installFacilities(map: LibreMap) {
   // Higher-priority sites go on top so their labels win at small scales.
   for (const {key} of [...facilityLayers].reverse()) {
     const id = 'review-facility-' + key
+    const comparison = key === 'qd568' || key === 'cs9'
     map.addLayer({
       id, source: 'roadFacilities', type: 'symbol',
       layout: {
@@ -101,6 +102,9 @@ export function installFacilities(map: LibreMap) {
           7, ['*', 0.42, ['get', 'scale']], 10, ['*', 0.62, ['get', 'scale']],
           13, ['*', 0.83, ['get', 'scale']], 16, ['get', 'scale']],
         'icon-padding': 1.5,
+        // Offset source symbols must not evict one another or the original marker.
+        'icon-allow-overlap': comparison,
+        'icon-ignore-placement': comparison,
         'text-font': ['Arial Bold'],
         'text-optional': true,
         'text-size': ['interpolate', ['linear'], ['zoom'], 10, 11, 15, 13],
@@ -116,13 +120,32 @@ export function installFacilities(map: LibreMap) {
 }
 
 export function showFacilities(map: LibreMap, selection: FacilityVisibility | undefined, names: boolean) {
-  visibleSites(selection).forEach((ids, i) => {
+  const active = visibleSites(selection)
+  const enabled = (key: FacilityKey) => selection?.[key].enabled ? selection[key].ids : []
+  const existing = enabled('existing')
+  const labelled = new Set<string>()
+  active.forEach((ids, i) => {
     const id = facilityIds[i]
+    const key = facilityLayers[i].key
     if (ids.length) {
       map.setFilter(id, ['in', ['get', 'key'], ['literal', ids]])
+      if (key === 'qd568' || key === 'cs9') {
+        // Display separation only. Keep the recorded coordinate for inspection.
+        const side = key === 'qd568' ? -1 : 1
+        const other = enabled(key === 'qd568' ? 'cs9' : 'qd568')
+        map.setLayoutProperty(id, 'icon-offset', ['case',
+          ['in', ['get', 'key'], ['literal', existing]], ['literal', [side * 31, 0]],
+          ['in', ['get', 'key'], ['literal', other]], ['literal', [side * 16, 0]],
+          ['literal', [0, 0]],
+        ])
+      }
+      const shared = ids.filter(site => labelled.has(site))
+      ids.forEach(site => labelled.add(site))
+      const name = shared.length
+        ? ['case', ['in', ['get', 'key'], ['literal', shared]], '', ['get', 'name']]
+        : ['get', 'name']
       map.setLayoutProperty(id, 'text-field', names ? [
-        'step', ['zoom'], '', 10, ['case', ['<=', ['get', 'priority'], 1], ['get', 'name'], ''],
-        11, ['get', 'name'],
+        'step', ['zoom'], '', 10, ['case', ['<=', ['get', 'priority'], 1], name, ''], 11, name,
       ] : '')
     }
     map.setLayoutProperty(id, 'visibility', ids.length ? 'visible' : 'none')
@@ -138,7 +161,7 @@ export function facilityDetails(p: Facility, source: FacilityKey = 'existing') {
   title.append(icon, p.id === 'D004' ? 'Miền Tây' : p.name)
   root.append(title)
   const detail = document.createElement('div')
-  detail.textContent = p.category + grade(p) + ' · ' + p.status
+  detail.textContent = siteDescription(p, source)
   root.append(detail)
   const facts = document.createElement('dl')
   function row(label: string, value: string) {
@@ -155,8 +178,8 @@ export function facilityDetails(p: Facility, source: FacilityKey = 'existing') {
   if (p.parking) row('Mặt bãi', p.parking.toLocaleString('vi-VN') + ' m²')
   if (p.position && p.position !== 'Địa điểm') row('Vị trí', p.position)
   if (p.ring) row('Trục đường', 'Vành đai 2')
-  if (p.code568) row('QĐ 568', p.code568)
-  if (p.codeCS9) row('CS9', p.codeCS9)
+  if (p.code568 && source !== 'cs9') row('QĐ 568', p.code568)
+  if (p.codeCS9 && source !== 'qd568') row('CS9', p.codeCS9)
   if (p.routes) row('Tuyến buýt', p.routes)
   root.append(facts)
   return root

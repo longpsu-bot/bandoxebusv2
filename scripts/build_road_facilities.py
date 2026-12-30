@@ -12,12 +12,17 @@ VIEWS = {"existing": "hien_huu", "projects": "thi_cong_quy_hoach", "qd568": "the
 
 def build():
     points, icons, totals = {}, {}, {}
+    source_kinds = {}
     for key, view in VIEWS.items():
         frame = pyogrio.read_dataframe(SOURCE / "Ben_bai.gpkg", layer=view)
         assert frame.crs.to_epsg() == 4326 and frame.ma.is_unique
         mapped = frame.loc[frame.geometry.notna() & ~frame.geometry.is_empty]
         totals[key] = {"records": len(frame), "located": len(mapped)}
         for r in mapped.itertuples():
+            if key == "qd568":
+                source_kinds.setdefault(r.ma, {})["kind568"] = r.loai_568
+            elif key == "cs9":
+                source_kinds.setdefault(r.ma, {})["kindCS9"] = r.loai_cs9
             geom = r.geometry
             assert geom.geom_type == "Point" and 100 < geom.x < 110 and 7 < geom.y < 16
             xy = [round(geom.x, 7), round(geom.y, 7)]
@@ -60,6 +65,25 @@ def build():
                             ("CS9", "#F97909") if p["codeCS9"] else ("Nguồn khác", "#767D85"))
             assert (p["projectSource"],p["projectColor"]) == (source,fill)
             assert f'fill="{fill}"' in icons[p["icon"]]
+    # The temporary classification of 49 sites comes from the CS9 survey.
+    # A stop ID on an eBMS route alone does not confirm its current status.
+    # D069 also appears in the Centre's inventory and has a route 70 match.
+    temporary = [p for p in points.values() if p["status"] == "Tạm"]
+    assert all(p["cs9"] for p in temporary)
+    assert {p["id"] for p in temporary if p["routes"]} == {"D069"}
+    assert points["D069"]["routes"] == "70"
+    for p in temporary:
+        if p["id"] != "D069":
+            p["existing"] = False
+            totals["existing"]["located"] -= 1
+            totals["existing"]["records"] -= 1
+    assert totals["existing"] == {"records":57, "located":55}
+    assert sum(p["existing"] for p in points.values()) == 55
+    assert {p["id"] for p in temporary if p["qd568"]} == {"D061"}
+    # Each comparison has its own function at a shared site.
+    for site, kinds in source_kinds.items():
+        points[site].update(kinds)
+    assert points["D061"]["kind568"] == "Bến xe buýt khu vực"
     output = APP / "src" / "road-facilities.json"
     data = {"totals": totals, "icons": icons, "points": list(points.values())}
     output.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2) + "\n", encoding="utf-8")

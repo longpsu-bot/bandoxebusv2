@@ -2,7 +2,7 @@ import type { ExpressionSpecification as Expr, GeoJSONSource, Map as LibreMap } 
 import type { Feature, FeatureCollection, LineString, MultiLineString, Point } from 'geojson'
 import type { RingData } from './ring-roads'
 import { facilityIds, installFacilities } from './road-facilities'
-import { highwayWidth, roadInk } from './road-palette'
+import { highwayStrokes, roadInk } from './road-palette'
 import { serviceColor, serviceWidth, splitZoom, type AxisStroke, type BusBands } from './review-buses'
 
 export const roadViews = {
@@ -169,21 +169,20 @@ const on = (map: LibreMap, id: string, visible: boolean) => {
 // Keep every expressway (including its ramps and decks) in the reference
 // stack. A bridge's OSM layer only controls ordering within its own group.
 function installHighway(map: LibreMap, id: string, from: string, filter: Expr) {
-  map.addLayer(
-    {
-      id,
+  for (const { suffix, paint } of highwayStrokes) {
+    map.addLayer({
+      id: id + suffix,
       source: from,
       type: 'line',
       filter,
       layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': roadInk.highway, 'line-width': highwayWidth, 'line-opacity': 0.76 },
-    },
-    'road-metro',
-  )
+      paint,
+    }, 'road-metro')
+  }
 }
 
 // Reference roads are deliberately excluded from the eBMS gap and bus layers.
-const provinceLayers = ['dn-roads', 'dn-highway', 'dn-labels', 'dn-refs', 'dn-name', 'dn-crossings']
+const provinceLayers = ['dn-roads', 'dn-highway-case', 'dn-highway', 'dn-labels', 'dn-refs', 'dn-name', 'dn-crossings']
 export function installDongNai(map: LibreMap) {
   map.addSource('dongNai', { type: 'geojson', data: '/data/dong-nai.json', tolerance: 0.25 })
   map.addLayer(
@@ -432,6 +431,19 @@ export function installRoadReview(map: LibreMap, places: Feature<Point, Place>[]
   // Keep exact strokes available for hit testing even when the overview is visible.
   const below: Expr = ['boolean', ['get', 'below'], false]
   const detail: Expr = ['all', ['has', 'rank'], ['<=', ['get', 'rank'], 2]]
+  // Keep the exact same main-axis strokes when the bus overlay is off.
+  // This layer deliberately stays outside the bus hit-test list.
+  map.addLayer({
+    id: 'review-axis-muted',
+    type: 'line',
+    source: 'reviewBuses',
+    filter: ['any',
+      ['all', ['<', ['zoom'], splitZoom], ['has', 'far']],
+      ['all', ['>=', ['zoom'], splitZoom], detail],
+    ],
+    layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-width': serviceWidth(), 'line-color': roadInk.urban },
+  })
   const paint = {
     'line-width': serviceWidth(),
     'line-color': serviceColor,
@@ -727,6 +739,8 @@ export function showRoadReview(
     map.setLayerZoomRange('review-through', minZoom, 24)
   on(map, 'review-secondary', (roads || bus) && !mainOnly)
   on(map, 'review-bus-local', bus && !mainOnly)
+  on(map, 'review-axis-muted', roads && !bus)
+  on(map, 'review-chosen', bus)
   on(map, 'review-overview', bus)
   on(map, 'review-bus', bus)
   on(map, 'review-bus-below', bus)
@@ -734,10 +748,10 @@ export function showRoadReview(
   on(map, 'review-through', roads)
   if (map.getLayer('dn-roads')) {
     for (const id of provinceLayers)
-      on(map, id, roads && (id === 'dn-roads' || id === 'dn-highway' || labels))
+      on(map, id, roads && (id === 'dn-roads' || id.startsWith('dn-highway') || labels))
   }
   on(map, 'review-channels', thematic)
-  on(map, 'review-highway', roads)
+  for (const { suffix } of highwayStrokes) on(map, 'review-highway' + suffix, roads)
   if (roads || bus) {
     const names: Expr = ['all', roadLabelFilter]
     if (mainOnly) names.push(['<=', ['get', 'rank'], 2])

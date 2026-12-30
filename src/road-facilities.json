@@ -1,8 +1,8 @@
 {
   "totals": {
     "existing": {
-      "records": 106,
-      "located": 104
+      "records": 57,
+      "located": 55
     },
     "projects": {
       "records": 38,
@@ -166,7 +166,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bãi kỹ thuật xe buýt | Bến xe liên tỉnh",
+      "kindCS9": "Bến xe liên tỉnh | Depot xe buýt"
     },
     {
       "id": "D002",
@@ -191,7 +193,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe liên tỉnh | Bến xe buýt chính",
+      "kindCS9": "Bến xe liên tỉnh"
     },
     {
       "id": "D004",
@@ -216,7 +220,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt chính",
+      "kindCS9": "Bến xe liên tỉnh"
     },
     {
       "id": "D006",
@@ -241,7 +247,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt chính",
+      "kindCS9": "Bến xe liên tỉnh"
     },
     {
       "id": "D007",
@@ -266,7 +274,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe liên tỉnh | Bến xe buýt chính",
+      "kindCS9": "Bến xe liên tỉnh"
     },
     {
       "id": "D012",
@@ -316,7 +326,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D016",
@@ -341,7 +352,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D020",
@@ -366,7 +378,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D038",
@@ -391,7 +404,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bãi kỹ thuật xe buýt | Bến xe buýt khu vực",
+      "kindCS9": "Bến xe buýt liên tỉnh | Depot xe buýt"
     },
     {
       "id": "D039",
@@ -416,7 +431,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt chính",
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D040",
@@ -441,7 +458,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D041",
@@ -466,7 +484,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt chính",
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D042",
@@ -491,7 +511,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt chính",
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D043",
@@ -516,7 +538,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt khu vực",
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D044",
@@ -541,7 +565,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D045",
@@ -566,7 +591,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt khu vực",
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D046",
@@ -591,7 +618,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt khu vực",
+      "kindCS9": "Bến xe buýt | Depot xe buýt"
     },
     {
       "id": "D047",
@@ -616,7 +645,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D048",
@@ -641,7 +671,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D049",
@@ -666,7 +697,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D050",
@@ -691,7 +723,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D051",
@@ -713,10 +746,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "D051",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D052",
@@ -738,10 +772,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "D052",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D054",
@@ -766,7 +801,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt khu vực",
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D055",
@@ -791,7 +828,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt khu vực",
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D060",
@@ -816,7 +855,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt khu vực",
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D061",
@@ -838,10 +879,12 @@
       "ring": false,
       "code568": "C.II06",
       "codeCS9": "D061",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt khu vực",
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D069",
@@ -866,7 +909,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D071",
@@ -891,7 +935,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bãi xe buýt"
     },
     {
       "id": "D072",
@@ -916,7 +961,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bãi xe buýt"
     },
     {
       "id": "D073",
@@ -941,7 +987,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bãi xe buýt"
     },
     {
       "id": "D074",
@@ -966,7 +1013,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bãi xe buýt"
     },
     {
       "id": "D075",
@@ -991,7 +1039,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bãi xe buýt"
     },
     {
       "id": "D076",
@@ -1016,7 +1065,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bãi xe buýt"
     },
     {
       "id": "D079",
@@ -1041,7 +1091,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "D080",
@@ -1066,7 +1117,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "D081",
@@ -1091,7 +1143,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bến xe buýt chính",
+      "kindCS9": "Trạm trung chuyển xe buýt"
     },
     {
       "id": "D093",
@@ -1116,7 +1170,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Depot xe buýt"
     },
     {
       "id": "D105",
@@ -1141,7 +1196,8 @@
       "existing": true,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bãi hậu cần xe buýt"
     },
     {
       "id": "D106",
@@ -1166,7 +1222,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bãi kỹ thuật xe buýt",
+      "kindCS9": "Bãi hậu cần xe buýt"
     },
     {
       "id": "D107",
@@ -1191,7 +1249,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bãi kỹ thuật xe buýt",
+      "kindCS9": "Bãi hậu cần xe buýt"
     },
     {
       "id": "D108",
@@ -1216,7 +1276,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bãi kỹ thuật xe buýt",
+      "kindCS9": "Bãi hậu cần xe buýt"
     },
     {
       "id": "D109",
@@ -1241,7 +1303,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bãi kỹ thuật xe buýt",
+      "kindCS9": "Bãi hậu cần xe buýt"
     },
     {
       "id": "D110",
@@ -1266,7 +1330,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bãi kỹ thuật xe buýt",
+      "kindCS9": "Bãi hậu cần xe buýt"
     },
     {
       "id": "D111",
@@ -1291,7 +1357,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bãi kỹ thuật xe buýt",
+      "kindCS9": "Bãi hậu cần xe buýt"
     },
     {
       "id": "D112",
@@ -1316,7 +1384,9 @@
       "existing": true,
       "projects": false,
       "qd568": true,
-      "cs9": true
+      "cs9": true,
+      "kind568": "Bãi kỹ thuật xe buýt",
+      "kindCS9": "Bãi hậu cần xe buýt"
     },
     {
       "id": "DX01",
@@ -1463,10 +1533,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T001",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T002",
@@ -1488,10 +1559,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T002",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T003",
@@ -1513,10 +1585,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T003",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T004",
@@ -1538,10 +1611,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T004",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T005",
@@ -1563,10 +1637,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T005",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T006",
@@ -1588,10 +1663,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T006",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T007",
@@ -1613,10 +1689,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T007",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T008",
@@ -1638,10 +1715,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T008 | T046",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T009",
@@ -1663,10 +1741,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T009",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T010",
@@ -1688,10 +1767,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T010",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T011",
@@ -1713,10 +1793,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T011",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T012",
@@ -1738,10 +1819,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T012",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T013",
@@ -1763,10 +1845,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T013",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T014",
@@ -1788,10 +1871,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T014",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T015",
@@ -1813,10 +1897,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T015",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T016",
@@ -1838,10 +1923,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T016",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T017",
@@ -1863,10 +1949,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T017",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T018",
@@ -1888,10 +1975,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T018",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T019",
@@ -1913,10 +2001,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T019",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T020",
@@ -1938,10 +2027,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T020",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T021",
@@ -1963,10 +2053,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T021",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T022",
@@ -1988,10 +2079,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T022",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T023",
@@ -2013,10 +2105,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T023",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T024",
@@ -2038,10 +2131,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T024",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T025",
@@ -2063,10 +2157,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T025",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T026",
@@ -2088,10 +2183,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T026",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T027",
@@ -2113,10 +2209,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T027",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T028",
@@ -2138,10 +2235,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T028",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T029",
@@ -2163,10 +2261,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T029",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T030",
@@ -2188,10 +2287,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T030",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T031",
@@ -2213,10 +2313,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T031",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T032",
@@ -2238,10 +2339,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T032",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T033",
@@ -2263,10 +2365,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T033",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T034",
@@ -2288,10 +2391,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T034",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T035",
@@ -2313,10 +2417,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T035",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T036",
@@ -2338,10 +2443,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T036",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T037",
@@ -2363,10 +2469,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T037",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T038",
@@ -2388,10 +2495,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T038",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T039",
@@ -2413,10 +2521,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T039",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T040",
@@ -2438,10 +2547,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T040",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T041",
@@ -2463,10 +2573,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T041",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T042",
@@ -2488,10 +2599,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T042",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T043",
@@ -2513,10 +2625,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T043",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T044",
@@ -2538,10 +2651,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T044",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T045",
@@ -2563,10 +2677,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T045",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "T049",
@@ -2588,10 +2703,11 @@
       "ring": false,
       "code568": null,
       "codeCS9": "T049",
-      "existing": true,
+      "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     },
     {
       "id": "DX04",
@@ -3260,7 +3376,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D019",
@@ -3285,7 +3402,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D021",
@@ -3310,7 +3428,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D022",
@@ -3335,7 +3454,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D023",
@@ -3360,7 +3480,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D024",
@@ -3385,7 +3506,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D025",
@@ -3410,7 +3532,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D026",
@@ -3435,7 +3558,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D027",
@@ -3460,7 +3584,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D029",
@@ -3485,7 +3610,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D030",
@@ -3510,7 +3636,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D031",
@@ -3535,7 +3662,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D032",
@@ -3560,7 +3688,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D033",
@@ -3585,7 +3714,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D034",
@@ -3610,7 +3740,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D035",
@@ -3635,7 +3766,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D036",
@@ -3660,7 +3792,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D037",
@@ -3685,7 +3818,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe kết nối vùng"
     },
     {
       "id": "D053",
@@ -3710,7 +3844,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "T050",
@@ -3735,7 +3870,8 @@
       "existing": false,
       "projects": false,
       "qd568": false,
-      "cs9": true
+      "cs9": true,
+      "kindCS9": "Điểm đầu cuối xe buýt"
     }
   ]
 }

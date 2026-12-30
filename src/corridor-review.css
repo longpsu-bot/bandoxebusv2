@@ -124,9 +124,10 @@
   color: #557282;
 }
 .reviewLegend .roadSwitches {
-  grid-template-columns: 1.1fr 1fr;
+  grid-template-columns: auto auto auto;
+  justify-content: space-between;
   border-top: 1px solid #e0e6e7;
-  gap: 14px;
+  gap: 8px;
 }
 .roadSwitches button {
   gap: 5px;
@@ -166,8 +167,11 @@
   outline: 2px solid #007569;
   outline-offset: 3px;
 }
-.reviewHighway {
-  border-top: 2px solid;
+.reviewLegend .reviewHighway {
+  height: 5px;
+  border: 1.5px solid;
+  border-radius: 3px;
+  box-sizing: border-box;
 }
 .reviewMetro {
   border-top: 2px solid;
@@ -251,7 +255,19 @@
   font-size: 11.5px;
   color: #364f59;
 }
-.projectSources > span { display: flex; align-items: center; gap: 6px; }
+.roadLayerMenu .projectSources button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 4px 6px;
+  min-height: 30px;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.projectSources button[aria-checked=false] { color: var(--muted); }
+.projectSources button[aria-checked=false] .projectDot { opacity: .3; }
 .projectSources b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
 .projectDot { width: 10px; height: 10px; border-radius: 3px; }
 .roadLayerMenu .facilityRow button[data-items=projects] {
@@ -486,13 +502,16 @@
     display: none;
   }
   .reviewLegend .roadSwitches {
-    gap: 10px;
+    gap: 4px;
   }
   .roadSwitches button {
     min-height: 32px;
-    gap: 4px;
-    font-size: 10.5px;
+    gap: 3px;
+    font-size: 10px;
   }
+  .roadSwitches button img { display: none; }
+  .reviewLegend .roadSwitches button i { width: 26px; }
+  .roadSwitches button[aria-checked='true'] i::before { transform: translateX(8px); }
   .reviewing-roads .maplibregl-ctrl-scale {
     margin: 0 32px 4px 0;
   }

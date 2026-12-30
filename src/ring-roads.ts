@@ -1,6 +1,6 @@
 import type { ExpressionSpecification as Expr, Map as LibreMap } from 'maplibre-gl'
 import type { FeatureCollection, LineString, Point } from 'geojson'
-import { highwayWidth, roadInk } from './road-palette'
+import { highwayStrokes, roadInk } from './road-palette'
 import { serviceWidth, splitZoom } from './review-buses'
 
 export type RingData = FeatureCollection<LineString | Point> & { members: Record<string, 2 | 3> }
@@ -13,6 +13,7 @@ export const ringLayers = [
   'ring-outer',
   'ring-badges',
   'ring-planned-name',
+  'ring-south-case',
   'ring-south',
   'ring-south-name',
 ]
@@ -37,21 +38,16 @@ export function installRings(map: LibreMap) {
     maxzoom: 16,
   })
   const layout = { visibility: 'none', 'line-join': 'round', 'line-cap': 'round' } as const
-  map.addLayer(
-    {
-      id: 'ring-south',
+  for (const { suffix, paint } of highwayStrokes) {
+    map.addLayer({
+      id: 'ring-south' + suffix,
       source: 'ringRoads',
       type: 'line',
       layout,
       filter: ['has', 'connector'],
-      paint: {
-        'line-width': highwayWidth,
-        'line-color': roadInk.highway,
-        'line-opacity': 0.76,
-      },
-    },
-    'road-metro',
-  )
+      paint,
+    }, 'road-metro')
+  }
   map.addLayer(
     {
       id: 'ring-south-name',
