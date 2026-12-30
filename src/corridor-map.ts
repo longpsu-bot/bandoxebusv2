@@ -168,23 +168,26 @@ const on = (map: LibreMap, id: string, visible: boolean) => {
 
 // Keep every expressway (including its ramps and decks) in the reference
 // stack. A bridge's OSM layer only controls ordering within its own group.
-function installHighway(map: LibreMap, id: string, from: string, filter: Expr) {
+function installHighway(map: LibreMap, id: string, from: string, filter: Expr, deck = false) {
   for (const { suffix, paint } of highwayStrokes) {
     map.addLayer({
       id: id + suffix,
       source: from,
       type: 'line',
       filter,
-      layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+      layout: { visibility: 'none', 'line-cap': deck ? 'butt' : 'round', 'line-join': 'round' },
       paint,
-    }, 'road-metro')
+    }, deck ? 'ring-case' : 'road-metro')
   }
 }
 
 // Reference roads are deliberately excluded from the eBMS gap and bus layers.
-const provinceLayers = ['dn-roads', 'dn-highway-case', 'dn-highway', 'dn-labels', 'dn-refs', 'dn-name', 'dn-crossings']
+const provinceLayers = [
+  'dn-roads', 'dn-highway-case', 'dn-highway', 'dn-highway-deck-case', 'dn-highway-deck',
+  'dn-labels', 'dn-refs', 'dn-name', 'dn-crossings',
+]
 export function installDongNai(map: LibreMap) {
-  map.addSource('dongNai', { type: 'geojson', data: '/data/dong-nai.json?v=2', tolerance: 0.25 })
+  map.addSource('dongNai', { type: 'geojson', data: '/data/dong-nai.json?v=3', tolerance: 0.25 })
   map.addLayer(
     {
       id: 'dn-roads',
@@ -211,6 +214,10 @@ export function installDongNai(map: LibreMap) {
     'ring-case',
   )
   installHighway(map, 'dn-highway', 'dongNai', ['==', ['get', 'rank'], 0])
+  // Redraw flyovers above the lower carriageways without capping the joins.
+  installHighway(map, 'dn-highway-deck', 'dongNai', [
+    'all', ['has', 'interchange'], ['==', ['get', 'bridge'], true],
+  ], true)
   map.addLayer(
     {
       id: 'dn-labels',
@@ -222,6 +229,7 @@ export function installDongNai(map: LibreMap) {
         'all',
         ['has', 'rank'],
         ['!=', ['get', 'n'], ''],
+        ['!', ['has', 'hideLabel']],
         ['any', ['!', ['has', 'link']], ['>=', ['zoom'], 16]],
       ],
       layout: {

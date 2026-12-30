@@ -360,7 +360,7 @@ assert all('state' not in f['properties'] and 'key' not in f['properties'] for f
 # Check exact junction vertices in the exported geometry, after simplification.
 ramps = {f['properties']['way']: f['geometry']['coordinates'] for f in reference if f['properties'].get('link')}
 def mainline_nodes(ref):
-    return {tuple(xy) for f in reference if f['properties'].get('ref') == ref
+    return {tuple(xy) for f in reference if ref in f['properties'].get('ref', '').split(';')
             and not f['properties'].get('link') for xy in f['geometry']['coordinates']}
 
 ct01, ql51 = mainline_nodes('CT.01'), mainline_nodes('QL.51')
@@ -372,6 +372,22 @@ entry, merge = ramps['1094232751'], ramps['1127913848']
 assert tuple(entry[0]) in ql51 and tuple(entry[-1]) in ct01
 assert tuple(merge[0]) in ql51 and merge[-1] in entry
 print('Phước Thái — CT.01 exits and entries meet QL.51 at shared nodes')
+
+# Check continuity of the four drawn curves without granting routing access.
+interchange = [f for f in reference if f['properties'].get('interchange') == 'Tân Hiệp']
+assert len(interchange) == 22 and all(f['properties']['access'] == 'no' for f in interchange)
+ct28 = mainline_nodes('CT.28')
+outbound = ['1288554749', '1127913851', '1288554754', '1460545089']
+inbound = ['1462398644', '1288554748']
+for path, start, finish in [
+    (outbound + ['1594815447', '1460545086', '1460545088'], ct01, ct28),
+    (outbound + ['1594815448', '1162524233', '1462398592'], ct01, ct28),
+    (['1567258260', '1460545087', '1590575612', '1462398594'] + inbound, ct28, ct01),
+    (['1460545083', '1460545084', '1595784750', '1460545085', '1559247371', '1127913850'] + inbound, ct28, ct01),
+]:
+    assert tuple(ramps[path[0]][0]) in start and tuple(ramps[path[-1]][-1]) in finish
+    assert all(ramps[a][-1] == ramps[b][0] for a, b in zip(path, path[1:])), path
+print('Tân Hiệp — four continuous CT.01 / CT.28 reference curves')
 
 marks = [f for f in reference if f['geometry']['type'] == 'Point']
 assert len(marks) == 5
