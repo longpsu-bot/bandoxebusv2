@@ -5,16 +5,16 @@
       "located": 55
     },
     "projects": {
-      "records": 38,
-      "located": 22
+      "records": 10,
+      "located": 7
     },
     "qd568": {
-      "records": 24,
-      "located": 24
+      "records": 37,
+      "located": 34
     },
     "cs9": {
-      "records": 112,
-      "located": 112
+      "records": 127,
+      "located": 117
     }
   },
   "icons": {
@@ -2782,9 +2782,10 @@
       "projectSource": "QĐ 568",
       "projectColor": "#DB2535",
       "existing": false,
-      "projects": true,
-      "qd568": false,
-      "cs9": false
+      "projects": false,
+      "qd568": true,
+      "cs9": false,
+      "kind568": "Bến xe liên tỉnh"
     },
     {
       "id": "D005",
@@ -2809,9 +2810,10 @@
       "projectSource": "QĐ 568",
       "projectColor": "#DB2535",
       "existing": false,
-      "projects": true,
-      "qd568": false,
-      "cs9": false
+      "projects": false,
+      "qd568": true,
+      "cs9": false,
+      "kind568": "Bến xe liên tỉnh"
     },
     {
       "id": "D008",
@@ -2836,9 +2838,10 @@
       "projectSource": "QĐ 568",
       "projectColor": "#DB2535",
       "existing": false,
-      "projects": true,
-      "qd568": false,
-      "cs9": false
+      "projects": false,
+      "qd568": true,
+      "cs9": false,
+      "kind568": "Bến xe liên tỉnh"
     },
     {
       "id": "D009",
@@ -2863,9 +2866,10 @@
       "projectSource": "QĐ 568",
       "projectColor": "#DB2535",
       "existing": false,
-      "projects": true,
-      "qd568": false,
-      "cs9": false
+      "projects": false,
+      "qd568": true,
+      "cs9": false,
+      "kind568": "Bến xe liên tỉnh"
     },
     {
       "id": "D010",
@@ -2917,9 +2921,10 @@
       "projectSource": "QĐ 568",
       "projectColor": "#DB2535",
       "existing": false,
-      "projects": true,
-      "qd568": false,
-      "cs9": false
+      "projects": false,
+      "qd568": true,
+      "cs9": false,
+      "kind568": "Bến xe buýt chính"
     },
     {
       "id": "D057",
@@ -2944,9 +2949,10 @@
       "projectSource": "CS9",
       "projectColor": "#F97909",
       "existing": false,
-      "projects": true,
+      "projects": false,
       "qd568": false,
-      "cs9": false
+      "cs9": true,
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D059",
@@ -2998,9 +3004,10 @@
       "projectSource": "QĐ 568",
       "projectColor": "#DB2535",
       "existing": false,
-      "projects": true,
-      "qd568": false,
-      "cs9": false
+      "projects": false,
+      "qd568": true,
+      "cs9": false,
+      "kind568": "Bến xe buýt chính"
     },
     {
       "id": "D064",
@@ -3025,9 +3032,10 @@
       "projectSource": "QĐ 568",
       "projectColor": "#DB2535",
       "existing": false,
-      "projects": true,
-      "qd568": false,
-      "cs9": false
+      "projects": false,
+      "qd568": true,
+      "cs9": false,
+      "kind568": "Bến xe buýt khu vực"
     },
     {
       "id": "D066",
@@ -3052,9 +3060,10 @@
       "projectSource": "CS9",
       "projectColor": "#F97909",
       "existing": false,
-      "projects": true,
+      "projects": false,
       "qd568": false,
-      "cs9": false
+      "cs9": true,
+      "kindCS9": "Bến xe buýt"
     },
     {
       "id": "D070",
@@ -3079,9 +3088,10 @@
       "projectSource": "CS9",
       "projectColor": "#F97909",
       "existing": false,
-      "projects": true,
+      "projects": false,
       "qd568": false,
-      "cs9": false
+      "cs9": true,
+      "kindCS9": "Bến đa phương thức"
     },
     {
       "id": "D082",
@@ -3106,9 +3116,10 @@
       "projectSource": "CS9",
       "projectColor": "#F97909",
       "existing": false,
-      "projects": true,
+      "projects": false,
       "qd568": false,
-      "cs9": false
+      "cs9": true,
+      "kindCS9": "Trạm trung chuyển xe buýt"
     },
     {
       "id": "D083",
@@ -3160,9 +3171,10 @@
       "projectSource": "CS9",
       "projectColor": "#F97909",
       "existing": false,
-      "projects": true,
+      "projects": false,
       "qd568": false,
-      "cs9": false
+      "cs9": true,
+      "kindCS9": "Trạm trung chuyển xe buýt"
     },
     {
       "id": "D095",
@@ -3187,9 +3199,10 @@
       "projectSource": "QĐ 568",
       "projectColor": "#DB2535",
       "existing": false,
-      "projects": true,
-      "qd568": false,
-      "cs9": false
+      "projects": false,
+      "qd568": true,
+      "cs9": false,
+      "kind568": "Bãi kỹ thuật xe buýt"
     },
     {
       "id": "D096",
@@ -3268,9 +3281,10 @@
       "projectSource": "QĐ 568",
       "projectColor": "#DB2535",
       "existing": false,
-      "projects": true,
-      "qd568": false,
-      "cs9": false
+      "projects": false,
+      "qd568": true,
+      "cs9": false,
+      "kind568": "Bãi kỹ thuật xe buýt"
     },
     {
       "id": "D101",
@@ -3295,9 +3309,10 @@
       "projectSource": "QĐ 568",
       "projectColor": "#DB2535",
       "existing": false,
-      "projects": true,
-      "qd568": false,
-      "cs9": false
+      "projects": false,
+      "qd568": true,
+      "cs9": false,
+      "kind568": "Bãi kỹ thuật xe buýt"
     },
     {
       "id": "D102",

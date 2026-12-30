@@ -42,7 +42,7 @@ export function FacilityRows({ layers, change, open }: Props & { open: (key: Fac
 }
 
 function category(p: Facility, source: FacilityKey) {
-  if (p.projects) return p.status === 'Thi công' ? 'Thi công' : 'Quy hoạch'
+  if (p.projectSource) return p.status === 'Thi công' ? 'Thi công' : 'Quy hoạch'
   if (p.status === 'Tạm' && source === 'cs9') return 'Bến tạm theo CS9'
   if (p.status === 'Tạm' && source === 'existing') return 'Bến tạm'
   if (p.category.startsWith('Trạm trung chuyển')) return 'Trạm trung chuyển'
@@ -131,9 +131,8 @@ export function FacilityPicker({ source, layers, change, back }: Props & { sourc
               </button>
               <button className="facilityGroupName" onClick={() => expand(isOpen ? '' : name)}
                 aria-expanded={isOpen} disabled={!!query}>
-                {source === 'projects' && (name === 'Quy hoạch'
-                  ? <span className="siteSwatch projects" aria-hidden="true" />
-                  : <img alt="" src={facilityIcon(sites[0], source)} width="24" height="24" />)}
+                {name === 'Quy hoạch' && <span className="siteSwatch projects" aria-hidden="true" />}
+                {name === 'Thi công' && <img alt="" src={facilityIcon(sites[0], source)} width="24" height="24" />}
                 {name}
                 <small>{checked}/{sites.length}</small>
                 {!query && (isOpen ? <ChevronDown /> : <ChevronRight />)}
@@ -143,7 +142,7 @@ export function FacilityPicker({ source, layers, change, back }: Props & { sourc
               <button className="facilitySite" key={p.id} role="checkbox" data-site={p.id}
                 aria-checked={selected.has(p.id)} onClick={() => update([p], !selected.has(p.id))}>
                 <span className="facilityCheck">{selected.has(p.id) && <Check />}</span>
-                <img alt="" src={facilityIcon(p, source)} width={p.projects ? 26 : 20} height={p.projects ? 26 : 20} />
+                <img alt="" src={facilityIcon(p, source)} width={p.projectSource ? 26 : 20} height={p.projectSource ? 26 : 20} />
                 <span>{p.id === 'D004' ? 'Miền Tây' : p.name}<small>{p.id} · {source === 'qd568' || source === 'cs9'
                   ? siteDescription(p, source)
                   : (p.status === 'Tạm' ? p.category + ' tạm' : p.status) +

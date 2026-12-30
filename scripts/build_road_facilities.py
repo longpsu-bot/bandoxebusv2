@@ -1,4 +1,4 @@
-"""Export the four Trục đường layers. Project sites never leak into other layers."""
+"""Export the four Trục đường layers, assigning planned sites to their own source."""
 import json
 import re
 from pathlib import Path
@@ -8,20 +8,27 @@ import pyogrio
 APP = Path(__file__).resolve().parents[1]
 SOURCE = APP.parent / "Ha_tang_ben_bai" / "QGIS_Ben_bai_V13"
 VIEWS = {"existing": "hien_huu", "projects": "thi_cong_quy_hoach", "qd568": "theo_qd_568", "cs9": "theo_cs9"}
+PROJECT_LAYERS = {"QĐ 568": "qd568", "CS9": "cs9"}
 
 
 def build():
     points, icons, totals = {}, {}, {}
     source_kinds = {}
+    unlocated = {}
     for key, view in VIEWS.items():
         frame = pyogrio.read_dataframe(SOURCE / "Ben_bai.gpkg", layer=view)
         assert frame.crs.to_epsg() == 4326 and frame.ma.is_unique
         mapped = frame.loc[frame.geometry.notna() & ~frame.geometry.is_empty]
         totals[key] = {"records": len(frame), "located": len(mapped)}
+        # Retain records without coordinates in the correct layer's metadata only.
+        for r in frame.loc[~frame.index.isin(mapped.index)].itertuples():
+            target = PROJECT_LAYERS.get(r.nguon_mau, key) if key == "projects" else key
+            unlocated[target] = unlocated.get(target, 0) + 1
         for r in mapped.itertuples():
-            if key == "qd568":
+            target = PROJECT_LAYERS.get(r.nguon_mau, key) if key == "projects" else key
+            if target == "qd568":
                 source_kinds.setdefault(r.ma, {})["kind568"] = r.loai_568
-            elif key == "cs9":
+            elif target == "cs9":
                 source_kinds.setdefault(r.ma, {})["kindCS9"] = r.loai_cs9
             geom = r.geometry
             assert geom.geom_type == "Point" and 100 < geom.x < 110 and 7 < geom.y < 16
@@ -65,6 +72,12 @@ def build():
                             ("CS9", "#F97909") if p["codeCS9"] else ("Nguồn khác", "#767D85"))
             assert (p["projectSource"],p["projectColor"]) == (source,fill)
             assert f'fill="{fill}"' in icons[p["icon"]]
+            # Assign exactly one display layer. Cross-references are preserved
+            # even when a red planning marker also has a CS9 catalogue code.
+            if source in PROJECT_LAYERS:
+                p["projects"] = False
+                p[PROJECT_LAYERS[source]] = True
+            assert sum(p[k] for k in VIEWS) == 1
     # The temporary classification of 49 sites comes from the CS9 survey.
     # A stop ID on an eBMS route alone does not confirm its current status.
     # D069 also appears in the Centre's inventory and has a route 70 match.
@@ -75,10 +88,13 @@ def build():
     for p in temporary:
         if p["id"] != "D069":
             p["existing"] = False
-            totals["existing"]["located"] -= 1
-            totals["existing"]["records"] -= 1
-    assert totals["existing"] == {"records":57, "located":55}
-    assert sum(p["existing"] for p in points.values()) == 55
+    for key in VIEWS:
+        located = sum(p[key] for p in points.values())
+        totals[key] = {"records": located + unlocated.get(key, 0), "located": located}
+    assert [(s["records"], s["located"]) for s in totals.values()] == [(57,55),(10,7),(37,34),(127,117)]
+    assert all(any(p[k] for k in VIEWS) for p in points.values())
+    assert {p["id"] for p in points.values() if p["projects"]} == {
+        "D010", "D059", "D083", "D096", "D097", "D102", "D103"}
     assert {p["id"] for p in temporary if p["qd568"]} == {"D061"}
     # Each comparison has its own function at a shared site.
     for site, kinds in source_kinds.items():

@@ -40,11 +40,12 @@ export const defaultSiteIds = (key: FacilityKey) => sitesFor(key)
   .filter(p => key !== 'existing' || p.status !== 'Tạm')
   .map(p => p.id)
 export function siteDescription(p: Facility, key: FacilityKey) {
-  if (key === 'qd568') return p.kind568 || p.category
-  if (key === 'cs9') return (p.kindCS9 || p.category) + (p.status === 'Tạm' ? ' · Tạm theo CS9' : '')
+  const stage = p.status === 'Quy hoạch' ? ' · Quy hoạch' : ''
+  if (key === 'qd568') return (p.kind568 || p.category) + stage
+  if (key === 'cs9') return (p.kindCS9 || p.category) + (p.status === 'Tạm' ? ' · Tạm theo CS9' : stage)
   return p.category + grade(p) + ' · ' + p.status
 }
-export const projectSources = ['Trung tâm', 'QĐ 568', 'CS9', 'Nguồn khác'].map(name => {
+export const projectSources = ['Trung tâm', 'Nguồn khác'].map(name => {
   const sites = sitesFor('projects').filter(p => p.projectSource === name)
   return { name, color: sites[0]?.projectColor, count: sites.length }
 }).filter(s => s.count)
@@ -80,7 +81,7 @@ export function installFacilities(map: LibreMap) {
           icon: p.icon, name: p.id === 'D004' ? 'Miền Tây' : p.label + grade(p),
           priority: p.ring || p.icon === 'thi-cong' ? 0 : p.grade ? 1 : p.icon === 'du-kien' ? 2 :
             p.icon === 'tam' ? 6 : p.icon.startsWith('parking') ? 5 : p.existing ? 3 : 4,
-          scale: p.ring ? 1.45 : p.icon === 'thi-cong' ? 1.36 : p.projects ? 1.1 : p.icon === 'tam' ? 0.8 : 1,
+          scale: p.ring ? 1.45 : p.icon === 'thi-cong' ? 1.36 : p.projectSource ? 1.1 : p.icon === 'tam' ? 0.8 : 1,
           ink: p.ring ? '#70289c' : p.icon === 'tam' ? '#475461' :
             p.manager === 'Trung tâm' ? '#18553c' : p.projectSource === 'QĐ 568' ? colors.qd568[2] :
             p.projectSource === 'CS9' ? colors.cs9[2] : p.projects ? '#475461' : '#15488c',
@@ -172,7 +173,7 @@ export function facilityDetails(p: Facility, source: FacilityKey = 'existing') {
     facts.append(term, description)
   }
   row('Lớp', facilityLayers.find(l => l.key === source)!.label)
-  if (p.projectSource) row('Nguồn màu', p.id === 'D010' ? 'QĐ 7308 · QH 100 năm' : p.projectSource)
+  if (p.projects && p.projectSource) row('Nguồn màu', p.id === 'D010' ? 'QĐ 7308 · QH 100 năm' : p.projectSource)
   row('Quản lý', p.manager)
   if (p.area) row(p.id === 'D083' ? 'Bãi hiện hữu' : 'Diện tích', p.area)
   if (p.parking) row('Mặt bãi', p.parking.toLocaleString('vi-VN') + ' m²')

@@ -57,9 +57,11 @@ Trong **Trục đường**, công tắc **Trục có buýt** trên chú giải t
 Mở **Lớp bản đồ → Bến bãi** để chọn từng lớp, loại hình hoặc từng vị trí. Có thể tìm theo tên hoặc mã. Bản đồ mặc định bật **Hiện hữu** và **Thi công / Quy hoạch**. Bốn lớp có tổng cộng 146 vị trí riêng biệt. Mỗi lớp đếm ghim độc lập. Khi các nguồn trùng tọa độ, biểu tượng QĐ 568 nằm bên trái, CS9 bên phải và Hiện hữu ở giữa nếu bật. Phần dịch biểu tượng chỉ phục vụ hiển thị. Bấm vào từng biểu tượng để xem mã của nguồn đó.
 
 - **Hiện hữu** bật sẵn 54 vị trí. Bến Súc (D069, tuyến 70) nằm trong mục **Bến tạm**, mặc định tắt. Chọn mục này để hiện ghim màu xám. Màu xanh lá chỉ cơ sở của Trung tâm và xanh dương chỉ cơ sở khác.
-- **Thi công / Quy hoạch** gồm Bến xe Gia Định với biểu tượng mũ thi công và 21 điểm có hình thoi vàng. Có thể bật tắt từng nhóm màu riêng. Màu ghim ưu tiên lần lượt Trung tâm (xanh lá), QĐ 568 (đỏ), CS9 (cam). Bình Dương mới thuộc nguồn khác nên có màu xám.
-- **Theo QĐ 568** có 24 vị trí màu đỏ. D061 giữ chức năng bến xe buýt khu vực theo mục C.II06.
-- **Theo CS9** có 112 vị trí màu cam. Mục **Bến tạm theo CS9** có 50 vị trí, gồm Bến Súc tại thời điểm khảo sát và 49 vị trí chỉ có căn cứ phân loại tạm từ CS9. Việc một tuyến buýt dừng hoặc quay đầu tại một địa điểm chưa xác nhận tình trạng bến tạm hiện nay.
+- **Thi công / Quy hoạch** có 7 ghim, gồm 6 điểm của Trung tâm và Bình Dương mới (nguồn khác). Bến xe Gia Định có mũ thi công. Sáu điểm còn lại có hình thoi vàng.
+- **Theo QĐ 568** có 34 ghim đỏ, gồm 10 ghim trong mục **Quy hoạch**. D061 giữ chức năng bến xe buýt khu vực theo mục C.II06.
+- **Theo CS9** có 117 ghim cam, gồm 5 ghim trong mục **Quy hoạch**. Mục **Bến tạm theo CS9** có 50 vị trí, gồm Bến Súc tại thời điểm khảo sát và 49 vị trí chỉ có căn cứ phân loại tạm từ CS9. Việc một tuyến buýt dừng hoặc quay đầu tại một địa điểm chưa xác nhận tình trạng bến tạm hiện nay.
+
+Mỗi ghim quy hoạch chỉ nằm trong một lớp theo màu nguồn và giữ hình thoi vàng. Mở **Theo QĐ 568 → Quy hoạch** hoặc **Theo CS9 → Quy hoạch** để bật tắt riêng các ghim này.
 
 Chữ P chỉ bãi xe. Vòng tím đánh dấu bến xe khách hoặc bến buýt trên Vành đai 2. Bấm vào ghim để xem thông tin bến và mã đối chiếu. Khi cập nhật dữ liệu, chạy `python scripts/build_road_facilities.py` trong môi trường GIS để đọc bốn lớp và ký hiệu từ QGIS V13. Dữ liệu đã xuất trong `src/road-facilities.json` dùng trực tiếp khi biên dịch.
 
