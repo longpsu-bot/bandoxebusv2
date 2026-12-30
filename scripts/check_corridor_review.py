@@ -356,6 +356,23 @@ assert sh.distance(restricted, lines).min() > 3
 
 reference = json.loads((DATA / 'dong-nai.json').read_bytes())['features']
 assert all('state' not in f['properties'] and 'key' not in f['properties'] for f in reference)
+
+# Check exact junction vertices in the exported geometry, after simplification.
+ramps = {f['properties']['way']: f['geometry']['coordinates'] for f in reference if f['properties'].get('link')}
+def mainline_nodes(ref):
+    return {tuple(xy) for f in reference if f['properties'].get('ref') == ref
+            and not f['properties'].get('link') for xy in f['geometry']['coordinates']}
+
+ct01, ql51 = mainline_nodes('CT.01'), mainline_nodes('QL.51')
+exit_start, exit_fork = ramps['1006639210'], ramps['1352000918']
+assert tuple(exit_start[0]) in ct01 and exit_start[-1] == exit_fork[0]
+for branch in (ramps['1545835812'], ramps['1334478406']):
+    assert exit_fork[-1] == branch[0] and tuple(branch[-1]) in ql51
+entry, merge = ramps['1094232751'], ramps['1127913848']
+assert tuple(entry[0]) in ql51 and tuple(entry[-1]) in ct01
+assert tuple(merge[0]) in ql51 and merge[-1] in entry
+print('Phước Thái — CT.01 exits and entries meet QL.51 at shared nodes')
+
 marks = [f for f in reference if f['geometry']['type'] == 'Point']
 assert len(marks) == 5
 for mark in marks:

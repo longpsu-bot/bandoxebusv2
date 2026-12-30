@@ -184,7 +184,7 @@ function installHighway(map: LibreMap, id: string, from: string, filter: Expr) {
 // Reference roads are deliberately excluded from the eBMS gap and bus layers.
 const provinceLayers = ['dn-roads', 'dn-highway-case', 'dn-highway', 'dn-labels', 'dn-refs', 'dn-name', 'dn-crossings']
 export function installDongNai(map: LibreMap) {
-  map.addSource('dongNai', { type: 'geojson', data: '/data/dong-nai.json', tolerance: 0.25 })
+  map.addSource('dongNai', { type: 'geojson', data: '/data/dong-nai.json?v=2', tolerance: 0.25 })
   map.addLayer(
     {
       id: 'dn-roads',
@@ -217,7 +217,13 @@ export function installDongNai(map: LibreMap) {
       type: 'symbol',
       source: 'dongNai',
       minzoom: 12,
-      filter: ['all', ['has', 'rank'], ['!=', ['get', 'n'], '']],
+      // At lower zooms the direction label can sit over the opposite ramp.
+      filter: [
+        'all',
+        ['has', 'rank'],
+        ['!=', ['get', 'n'], ''],
+        ['any', ['!', ['has', 'link']], ['>=', ['zoom'], 16]],
+      ],
       layout: {
         visibility: 'none',
         'symbol-placement': 'line',
