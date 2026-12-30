@@ -1,0 +1,142 @@
+.planRows {
+  margin: 6px 10px 0;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+.planTitle, .planHeader, .planLine, .legend .planKey, .planRows .planSummary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.planTitle {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 9px;
+}
+.planYears {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 3px;
+  border-radius: 9px;
+  background: #eaf0f2;
+  gap: 2px;
+}
+.planYears button {
+  justify-content: center;
+  padding: 8px 0;
+  font-weight: 600;
+  color: #455d6b;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.planYears button[aria-pressed=true] {
+  color: white;
+  background: #2155a5;
+  box-shadow: 0 1px 3px #173f7029;
+}
+.planRows .planSummary {
+  padding: 8px 2px 2px;
+  justify-content: space-between;
+  color: #506873;
+  font-size: 12px;
+}
+.planRows button.planSummary {
+  padding-bottom: 6px;
+  color: var(--teal);
+  font-weight: 600;
+}
+.planHeader button:last-child, .planLine button:last-child {
+  flex: none;
+  width: 38px;
+  justify-content: center;
+  padding-inline: 0;
+  color: var(--teal);
+}
+.drop.planPicker {
+  width: min(330px, calc(100vw - 32px));
+  overscroll-behavior: contain;
+}
+.planPicker .planHeader {
+  background: white;
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  border-bottom: 1px solid var(--line);
+}
+.planPicker .planBack {
+  font-weight: 600;
+  font-size: 14px;
+}
+.planSubTitle {
+  padding: 12px 12px 4px;
+  color: #2155a5;
+  font-size: 13px;
+  font-weight: 600;
+}
+.planPicker .planAll {
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 600;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.planPicker small {
+  margin-left: auto;
+  color: #546d77;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.planPicker [data-layer] i, .planLine i {
+  margin-left: 4px;
+  flex: none;
+}
+.planLine button:first-child {
+  padding-block: 8px;
+}
+.planLine span {
+  flex: 1;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.planLine strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.planLine b {
+  width: 19px;
+  height: 4px;
+  background: currentColor;
+  border-radius: 3px;
+}
+.planPicker p, .planDetails p {
+  color: #506670;
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 6px 0;
+}
+.planPicker p { margin-inline: 12px; }
+.legend .planKey {
+  grid-column: 1 / -1;
+  color: #214575;
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 3px 0;
+}
+.legend .planKey span {
+  margin-left: auto;
+  color: #415864;
+}
+.legend .planKey:hover { color: var(--teal); }
+.app:not(.reviewing-roads) .legend:has(.planKey) {
+  gap: 8px 10px;
+  padding-inline: 11px;
+}
+@media (max-width: 1360px) {
+  .app:not(.reviewing-roads) .legend:has(.planKey) {
+    column-gap: 8px;
+    justify-content: flex-start;
+  }
+}

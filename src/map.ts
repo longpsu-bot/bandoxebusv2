@@ -37,7 +37,8 @@ import { addFacilityIcons, facilityById, facilityDetails, facilityIds, facilityL
 import { roadInk } from './road-palette'
 import { closestCodes, reviewBusPaths, splitZoom } from './review-buses'
 import { installRings, ringLayers } from './ring-roads'
-import { installWaterbus, waterFeatures, waterDetails, waterOverview, waterLayers, waterways, service } from './waterbus'
+import { installWaterbus, waterFeatures, waterDetails, transportOverview, waterLayers, waterways, service } from './waterbus'
+import { installMetroPlan, planDetails, planFeatures, planLayers, type PlanState } from './metro-plans'
 import { StrandSource, type Segment } from './strand-source'
 import { detailLevel, displayPath } from './curves'
 import type { Geometry, FeatureCollection } from 'geojson'
@@ -122,6 +123,8 @@ export class Atlas {
   private busPopup?: maplibregl.Popup
   private facilityPopup?: maplibregl.Popup
   private waterState = ''
+  private shownPlan?: PlanState
+  private hideExistingMetro = false
   private facilityState = ''
   private reviewScale = new ScaleControl({ maxWidth: 76, unit: 'metric' })
   map: GL
@@ -221,7 +224,12 @@ export class Atlas {
         this.hideTip()
         return
       }
-      if (hit[0]?.kind === 'water') {
+      if (hit[0]?.kind === 'metro-plan') {
+        this.onPick([])
+        this.facilityPopup = new maplibregl.Popup({
+          className: 'contextTip', offset: 14, maxWidth: '285px', closeOnClick: false, closeOnMove: true,
+        }).setLngLat(e.lngLat).setDOMContent(planDetails(hit[0].id)).addTo(m)
+      } else if (hit[0]?.kind === 'water') {
         this.onPick([])
         const { codes, title } = hit[0].id
         this.facilityPopup = new maplibregl.Popup({
@@ -291,6 +299,7 @@ export class Atlas {
         }
         this.hover(v.kind === 'route' && a.length === 1 ? v.id : undefined)
         let text = ''
+        if (v.kind === 'metro-plan') text = [v.id.year, v.id.code, v.id.name].join(' · ')
         if (v.kind === 'water') text = [v.id.title, ...waterways.filter(w => v.id.codes.includes(w.code))
           .map(w => w.code + ' · ' + (w.code === service ? 'Đang khai thác' : 'Tham khảo'))].filter(Boolean).join(' · ')
         if (v.kind === 'facility') {
@@ -393,13 +402,17 @@ export class Atlas {
         ? ['wardsFill']
         : mode === 'roads' && !scope && !this.session?.route
           ? this.reviewActive
-            ? [...facilityIds, ...waterLayers, ...(overview ? ['review-overview'] : ['review-bus', 'ring-lit', 'review-bus-below']), 'road-stations', 'road-station-names']
-            : [...waterLayers, 'axis']
+            ? [...facilityIds, ...planLayers, ...waterLayers, 'road-stations', 'road-station-names',
+              ...(overview ? ['review-overview'] : ['review-bus', 'ring-lit', 'review-bus-below'])]
+            : [...planLayers, ...waterLayers, 'road-stations', 'road-station-names', 'axis']
           : [
               'pinIcon',
               'marker',
               'routeEndNames',
               'routeEnds',
+              ...planLayers,
+              'road-stations',
+              'road-station-names',
               'metroIcon',
               'hubIcon',
               'stopIcon',
@@ -429,6 +442,7 @@ export class Atlas {
     for (const key of layers) {
       const a = items.filter((it) => it.layer.id === key)
       if (a.length) {
+        if (planLayers.includes(key)) return [{ kind: 'metro-plan', id: a[0].properties }]
         if (waterLayers.includes(key)) {
           const p = a[0].properties
           const matches = key === 'water-service' || key === 'water-reference'
@@ -539,7 +553,7 @@ export class Atlas {
     for (const id of ['scope', 'axes', 'pin', 'outside', 'section', 'roadLocation']) source(id)
     source('focus', fc([]), paths)
     source('routeEnds')
-    source('hubs', fc(d.stops.filter((s) => ['metro', 'terminal'].includes(stopKind(s))).map(pointFeature)))
+    source('hubs', fc(d.stops.filter((s) => stopKind(s) === 'terminal').map(pointFeature)))
     source('rail', this.railLine(), paths)
     source(
       'railStops',
@@ -620,17 +634,15 @@ export class Atlas {
       'line-width': zoom(8.77, 1.15, 10.48, 2.25, 12.82, 2.25, 15, 3.2),
       'line-color': roadInk.metro,
     }, round)
-    add('road-stations', 'circle', 'railStops', {
-      'circle-radius': zoom(9, 1.1, 11, 1.9, 15, 3.5),
-      'circle-color': '#fff',
-      'circle-stroke-width': zoom(9, 1, 12, 1.4, 15, 2),
-      'circle-stroke-color': roadInk.metro,
-    }, {}, { minzoom: 9.5 })
+    add('road-stations', 'symbol', 'railStops', {}, {
+      'icon-image': 'place-metro', 'icon-size': zoom(8, 0.45, 11, 0.56, 14, 0.74, 17, 0.86),
+      'icon-padding': 2,
+    })
     add('road-station-names', 'symbol', 'railStops', {
       'text-color': roadInk.metro, 'text-halo-color': roadInk.land, 'text-halo-width': 1.85,
     }, {
       ...txt, 'text-variable-anchor': ['top-left', 'bottom-right', 'top', 'bottom'],
-      'text-radial-offset': 1.15, 'text-size': 11,
+      'text-radial-offset': 1.65, 'text-size': 11, 'text-padding': 3,
     }, { minzoom: 12 })
     const anchors = new Set(['Sài Gòn', 'Củ Chi', 'Thủ Dầu Một', 'Cần Giờ', 'Bà Rịa', 'Vũng Tàu', 'Côn Đảo', 'Bến Cát'])
     const towns = new Set(['Bàu Bàng', 'Tân Uyên', 'Dĩ An', 'Nhà Bè', 'Hóc Môn', 'Thủ Đức', 'Bình Chánh', 'Phú Mỹ', 'Long Sơn', 'Xuyên Mộc', 'Hiệp Phước', 'Dầu Tiếng', 'Ngãi Giao', 'Bình Châu', 'Hồ Tràm', 'Phú Giáo', 'Long Hải'])
@@ -893,6 +905,9 @@ export class Atlas {
     installReviewLabels(m)
     installRings(m)
     installWaterbus(m)
+    installMetroPlan(m)
+    m.moveLayer('road-station-names')
+    m.moveLayer('road-stations')
     // Show unmatched eBMS geometry even where a wider OSM road runs underneath.
     m.moveLayer('review-bus-local', 'review-bus')
     m.moveLayer('road-location', 'review-bus')
@@ -1227,12 +1242,28 @@ export class Atlas {
     this.reviewActive = reviewActive
     this.show('road-location', reviewActive)
     if (reviewActive) m.setFilter('road-location', layers.roads ? null : ['==', ['geometry-type'], 'Polygon'])
-    for (const id of ['road-metro', 'road-stations', 'road-station-names'])
-      this.show(id,reviewActive && layers.metroLine && (id!=='road-station-names' || layers.labels))
-    if (reviewActive) {
-      const shift = layers.roads ? railOffset : [0, 0]
+    const overview = transportOverview(sel)
+    const currentMetro = overview && layers.metroLine
+    const plan = overview && layers.metroPlan.year ? layers.metroPlan : undefined
+    if (plan !== this.shownPlan) {
+      this.shownPlan = plan
+      this.facilityPopup?.remove()
+      this.data('metro-plan', plan ? planFeatures(plan) : fc([]))
+    }
+    for (const id of ['plan-case', ...planLayers])
+      this.show(id, !!plan && (layers.labels || (id !== 'plan-names' && id !== 'plan-codes')))
+    const hideMetro = overview && !currentMetro
+    if (hideMetro !== this.hideExistingMetro) {
+      this.hideExistingMetro = hideMetro
+      this.facilityPopup?.remove()
+    }
+    this.show('road-metro', currentMetro && (reviewActive || !layers.network))
+    this.show('road-stations', currentMetro && (roadMode || !layers.stops))
+    this.show('road-station-names', currentMetro && layers.labels && (roadMode || !layers.stops))
+    if (currentMetro) {
+      const shift = reviewActive && layers.roads ? railOffset : [0, 0]
       m.setPaintProperty('road-metro', 'line-translate', shift)
-      m.setPaintProperty('road-stations', 'circle-translate', shift)
+      m.setPaintProperty('road-stations', 'icon-translate', shift)
       m.setPaintProperty('road-station-names', 'text-translate', shift)
     }
     for (const id of ringLayers) {
@@ -1243,8 +1274,7 @@ export class Atlas {
     this.show('ring-stats', ringOverview && !reviewActive)
     this.show('ring-lit', useReviewRoads && useReviewBuses)
     showRoadReview(m, useReviewRoads, reviewActive, useReviewBuses, layers.labels, layers.mainOnly)
-    const water = waterOverview(sel)
-    const showWater = water && layers.waterbus.length > 0
+    const showWater = overview && layers.waterbus.length > 0
     const useStopLayer = mode === 'network' && layers.stops
     const waterState = showWater ? JSON.stringify([layers.waterbus, useStopLayer]) : ''
     if (waterState !== this.waterState) {
@@ -1306,7 +1336,7 @@ export class Atlas {
       showFacilities(m, reviewActive ? layers.facilities : undefined, layers.labels)
     }
     for (const id of ['railLine', 'railCase', 'station', 'stationName', 'metroIcon'])
-      this.show(id, !!metro && (id !== 'stationName' || layers.labels) && (id !== 'metroIcon' || !minimal))
+      this.show(id, !!metro && (id !== 'stationName' || layers.labels))
     this.show('stationGuide', !!metro && minimal && layers.labels)
     if (metro && !priorMetro) this.data('rail', this.railLine())
     if (!same && (metro || before?.mode === 'metro')) {
@@ -1340,7 +1370,7 @@ export class Atlas {
     this.grouped = palette === 'group' && !background
     this.strands.configure(
       this.grouped ? 'g' : palette === 'routes' && !background ? 'p' : 's',
-      water ? codes.filter(code => code !== service)
+      overview ? codes.filter(code => code !== service && !(hideMetro && code === 'MRT1'))
         : route || codes.length === this.store.data.routes.length ? null : codes,
     )
     const alignmentChanged = this.centerline !== layers.centerline
@@ -1382,10 +1412,10 @@ export class Atlas {
         ? 'metro-' + sel.station + '-' + metro.limit
         : sel.pointKind
           ? (scope?.id || 'all') + '-' + sel.pointKind
-          : scope || 'all'
+          : scope || (hideMetro ? 'no-current-metro' : 'all')
     if (showS && this.lastStops !== stopKey) {
       this.lastStops = stopKey
-      this.data('stop', fc([...new Set(view.stops)].map(pointFeature)))
+      this.data('stop', fc([...new Set(view.stops)].filter(s => !hideMetro || stopKind(s) !== 'metro').map(pointFeature)))
     }
     if (showV && this.lastVolume !== (scope || 'all')) {
       this.lastVolume = scope || 'all'

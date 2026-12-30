@@ -123,6 +123,7 @@ export type Selection = {
 }
 export type Visibility = {
   waterbus: string[]
+  metroPlan: import('./metro-plans').PlanState
   facilities: import('./road-facilities').FacilityVisibility
   minimal: boolean
   roads: boolean

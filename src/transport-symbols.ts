@@ -18,9 +18,7 @@ const coach = `<path d="M7 11Q7 6 12 6h8q5 0 5 5v10q0 2-2 2v3h-4v-3h-6v3H9v-3q-2
 <g fill="currentColor"><rect x="9" y="10" width="14" height="6.5" rx="1.5"/>
 <rect x="13" y="7.2" width="6" height="1.45" rx=".7"/>
 <circle cx="11" cy="20" r="1.6"/><circle cx="21" cy="20" r="1.6"/></g>`
-const train = `<path d="M8 11q0-5 5-5h6q5 0 5 5v7q0 3-3 4l4 4h-4l-1.6-2h-6.8L11 26H7l4-4q-3-1-3-4z"/>
-<g fill="currentColor"><rect x="10" y="9" width="12" height="6.5" rx="2"/>
-<circle cx="12" cy="18.7" r="1.45"/><circle cx="20" cy="18.7" r="1.45"/></g>`
+const metroM = `<path d="M6.5 24.5v-17h4.6L16 17l4.9-9.5h4.6v17h-4V14.4l-4.4 8.2h-2.2l-4.4-8.2v10.1z"/>`
 
 // The same barricade is used in isolation, in the legend and on work signs.
 const barrier = `<path d="M3 5h3v12H3zm11 0h3v12h-3zM1 16h7v2H1zm11 0h7v2h-7z" fill="#674520"/>
@@ -59,7 +57,7 @@ export const transportSymbols = {
     <path fill="currentColor" d="M11 9h10v5H11zM11 15h3v2h-3zM18 15h3v2h-3z"/>`,
     true,
   ),
-  metro: marker('#334f92', train),
+  metro: marker('#224da5', metroM),
   ferry: marker(
     '#226b8e',
     `<path d="M14 6h4v2h4l1 6-3-1-.5-2.4h-7L12 13l-3 1 1-6h4zM5 16l11-3.5L27 16l-4 6-3.5-1.5-3.5 1.6-3.5-1.6L9 22z"/>

@@ -173,22 +173,6 @@
   border-radius: 4px;
   box-sizing: border-box;
 }
-.reviewMetro {
-  border-top: 2px solid;
-  position: relative;
-}
-.reviewMetro::after {
-  content: '';
-  position: absolute;
-  top: -5px;
-  left: calc(50% - 4px);
-  border: 2px solid;
-  border-radius: 50%;
-  background: white;
-  box-sizing: border-box;
-  width: 8px;
-  height: 8px;
-}
 .reviewRank1 {
   border-top: 4px solid;
 }

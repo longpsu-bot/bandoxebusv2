@@ -10,7 +10,7 @@ export const waterways = [
   ...data.routes,
 ]
 export const waterCodes = waterways.map(w => w.code)
-export const waterOverview = (s: Selection) => (s.mode === 'network' || s.mode === 'roads') &&
+export const transportOverview = (s: Selection) => (s.mode === 'network' || s.mode === 'roads') &&
   !s.route && !s.scope && !s.filter && !s.pointKind
 export const waterLayers = ['water-piers', 'water-names', 'water-codes', 'water-service', 'water-reference']
 const outbound = (store: Store) => store.r.get(service)!.variants.find(v => v.out)!

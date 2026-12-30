@@ -19,7 +19,7 @@ export function RoadViews({ review, change }: { review: boolean; change: (value:
 }
 
 export function RoadReviewLegend({
-  water,
+  transport,
   bus,
   facilities,
   roads,
@@ -32,7 +32,7 @@ export function RoadReviewLegend({
   toggleMain,
   zoom,
 }: {
-  water: React.ReactNode
+  transport: React.ReactNode
   bus: boolean
   facilities: boolean
   roads: boolean
@@ -95,7 +95,7 @@ export function RoadReviewLegend({
       {(metro || roads || facilities) && <div>
         {metro && (
           <span>
-            <i className="reviewMetro" style={{ color: roadInk.metro }} />
+            <img src={symbolUrl('metro')} width="17" height="17" alt="" />
             Metro số 1
           </span>
         )}
@@ -111,7 +111,7 @@ export function RoadReviewLegend({
           </span>
         )}
       </div>}
-      {water}
+      {transport}
       <div className="roadSwitches">
         <button
           className="mainRoadToggle"
