@@ -1,6 +1,7 @@
 import type { ExpressionSpecification as Expr, GeoJSONSource, Map as LibreMap } from 'maplibre-gl'
 import type { Feature, FeatureCollection, LineString, MultiLineString, Point } from 'geojson'
 import type { RingData } from './ring-roads'
+import { facilityIds, installFacilities } from './road-facilities'
 import { highwayWidth, roadInk } from './road-palette'
 import { serviceColor, serviceWidth, splitZoom, type AxisStroke, type BusBands } from './review-buses'
 
@@ -287,7 +288,7 @@ export function installDongNai(map: LibreMap) {
       },
       paint: { ...textHalo, 'text-color': roadInk.muted },
     },
-    'review-terminals',
+    facilityIds[facilityIds.length - 1],
   )
   map.addSource('dnLabel', {
     type: 'geojson',
@@ -590,28 +591,7 @@ export function installReviewLabels(map: LibreMap) {
     },
     paint: { ...textHalo, 'text-color': roadInk.muted },
   })
-  map.addLayer({
-    id: 'review-terminals',
-    source: 'roadTerminals',
-    type: 'symbol',
-    filter: ['>=', ['zoom'], ['get', 'min']],
-    layout: {
-      visibility: 'none',
-      'symbol-sort-key': ['get', 'rank'],
-      'icon-image': 'place-terminal',
-      'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.48, 10, 0.62, 14, 0.82],
-      'icon-padding': ['interpolate', ['linear'], ['zoom'], 8, 6, 12, 3],
-      'text-field': ['step', ['zoom'], '', 11.2, ['get', 'n']],
-      'text-font': ['Arial Bold'],
-      'text-optional': true,
-      'text-size': 11.5,
-      'text-radial-offset': 1.3,
-      'text-variable-anchor': ['top', 'bottom', 'right', 'left'],
-      'text-padding': 6,
-      'text-max-width': 11,
-    },
-    paint: { ...textHalo, 'text-color': '#256e65' },
-  })
+  installFacilities(map)
   map.addLayer({
     id: 'review-major',
     source: 'reviewPlaces',

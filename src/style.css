@@ -605,6 +605,18 @@ kbd {
   color: inherit;
   margin: 0 6px;
 }
+.mapbox .credits.voyagerCredits {
+  display: flex;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 16px;
+  border-radius: 4px;
+  bottom: 1px;
+}
+.reviewing-roads .mapbox .voyagerCredits {
+  right: auto;
+  left: 9px;
+}
 .palette {
   display: inline-block;
   width: 22px;

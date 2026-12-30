@@ -1,7 +1,7 @@
 import { ZoomIn } from 'lucide-react'
 import { roadInk } from './road-palette'
 import { serviceColor } from './review-buses'
-import { roadTerminalIcon } from './points'
+import { facilityKeyIcon } from './road-facilities'
 import { symbolUrl } from './transport-symbols'
 import './corridor-review.css'
 
@@ -20,7 +20,7 @@ export function RoadViews({ review, change }: { review: boolean; change: (value:
 
 export function RoadReviewLegend({
   bus,
-  hubs,
+  facilities,
   roads,
   metro,
   mainOnly,
@@ -29,7 +29,7 @@ export function RoadReviewLegend({
   zoom,
 }: {
   bus: boolean
-  hubs: boolean
+  facilities: boolean
   roads: boolean
   metro: boolean
   mainOnly: boolean
@@ -84,7 +84,7 @@ export function RoadReviewLegend({
           </div>
         </>
       )}
-      {(metro || roads || hubs) && <div>
+      {(metro || roads || facilities) && <div>
         {metro && (
           <span>
             <i className="reviewMetro" style={{ color: roadInk.metro }} />
@@ -97,13 +97,13 @@ export function RoadReviewLegend({
             Cao tốc
           </span>
         )}
-        {hubs && (
+        {facilities && (
           <span>
-            <img src={roadTerminalIcon} width="17" height="17" alt="" /> Bến xe
+            <img src={facilityKeyIcon} width="17" height="17" alt="" /> Bến bãi
           </span>
         )}
       </div>}
-      {(roads || bus) && (
+      <div className="roadSwitches">
         <button
           className="mainRoadToggle"
           role="switch"
@@ -115,7 +115,16 @@ export function RoadReviewLegend({
           Chỉ trục chính
           <i aria-hidden="true" />
         </button>
-      )}
+        <button
+          className="busRoadToggle"
+          role="switch"
+          aria-checked={bus}
+          onClick={() => setOverlay(roads, !bus)}
+        >
+          Đường có buýt
+          <i aria-hidden="true" />
+        </button>
+      </div>
       <div className="overlayModes" role="group" aria-label="So sánh trục đường và lộ trình buýt">
         {([
           ['Trục đường', true, false, roadInk.regional],

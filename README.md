@@ -50,7 +50,17 @@ Chạy `python scripts/build_ring_roads.py` để dựng `public/data/rings.json
 
 **Ký hiệu giao thông.** Dùng `symbolUrl(name)` từ `src/transport-symbols.ts` cho giao diện và bộ ảnh MapLibre ở tỷ lệ điểm ảnh 3. Bản đồ giữ biển VĐ2, VĐ3 và dùng nét đứt cho các đoạn đang thi công. Chú giải giải thích nét đứt một lần. Bộ xuất ảnh vẫn có 12 biểu tượng, hai biển vành đai và ba mẫu thẻ thi công. Dùng `node --experimental-strip-types scripts/export_map_icons.mjs <thư-mục-mới>` để xuất SVG và trang `index.html` có nút tải từng ảnh PNG trong suốt. Hình đơn giản theo lưới điểm ảnh tham khảo [Maki Design Guidelines](https://labs.mapbox.com/maki-icons/guidelines/).
 
-**Xem khu vực → TP.HCM – Đồng Nai** cho thấy quốc lộ, cao tốc và các cầu nối hai bờ. Nét xám ở Đồng Nai chỉ dùng để định hướng. Dữ liệu đường OSM không xác nhận tình trạng khai thác, khả năng lưu thông của buýt hoặc độ phủ dịch vụ. Lớp **Bến xe** lấy các điểm eBMS vừa có loại cơ sở “Bến xe” vừa có tên bắt đầu bằng “Bến xe”. Nhiều điểm có thể thuộc cùng một bến. Mở rộng tỷ lệ để xem các bến nhỏ hơn. Bấm biểu tượng bến để xem mã tuyến.
+**Xem khu vực → TP.HCM – Đồng Nai** cho thấy quốc lộ, cao tốc và các cầu nối hai bờ. Nét xám ở Đồng Nai chỉ dùng để định hướng. Dữ liệu đường OSM không xác nhận tình trạng khai thác, khả năng lưu thông của buýt hoặc độ phủ dịch vụ.
+
+Trong **Trục đường**, bật hoặc tắt **Đường có buýt** ngay trên chú giải hoặc trong **Lớp bản đồ**. Khi tắt, các trục đường, vành đai, bến bãi và Metro số 1 vẫn hiển thị theo lựa chọn của người dùng.
+
+Mở **Lớp bản đồ → Bến bãi** để chọn từng lớp, loại hình hoặc từng vị trí. Có thể tìm theo tên hoặc mã. Bản đồ mặc định bật **Hiện hữu** và **Thi công / Quy hoạch**. Khi bật cả bốn lớp, bản đồ hiển thị 146 vị trí riêng biệt. Nếu một vị trí xuất hiện trong nhiều lớp, bản đồ chỉ hiện một ghim và ưu tiên lớp Hiện hữu.
+
+- **Hiện hữu** gồm 54 vị trí hiện hữu và 50 vị trí tạm. Màu xanh lá chỉ cơ sở của Trung tâm, xanh dương chỉ cơ sở khác. Điểm tạm màu xám.
+- **Thi công / Quy hoạch** gồm Bến xe Gia Định với biểu tượng mũ thi công và 21 điểm có hình thoi vàng. Màu ghim ưu tiên lần lượt Trung tâm (xanh lá), QĐ 568 (đỏ), CS9 (cam). Bình Dương mới thuộc nguồn khác nên có màu xám.
+- **Theo QĐ 568** có 24 vị trí màu đỏ và **Theo CS9** có 112 vị trí màu cam. Hai lớp này không lặp lại các điểm thuộc lớp Thi công / Quy hoạch.
+
+Chữ P chỉ bãi xe. Vòng tím đánh dấu bến xe khách hoặc bến buýt trên Vành đai 2. Bấm vào ghim để xem thông tin bến và mã đối chiếu. Khi cập nhật dữ liệu, chạy `python scripts/build_road_facilities.py` trong môi trường GIS để đọc bốn lớp và ký hiệu từ QGIS V13. Dữ liệu đã xuất trong `src/road-facilities.json` dùng trực tiếp khi biên dịch.
 
 Chạy `python scripts/build_dong_nai.py` để tạo lại `public/data/dong-nai.json` từ lớp đường OSM trong `Data base package/vietnam.gpkg` và ranh tỉnh trong `Việt Nam (tỉnh thành) - 34.geojson`. Dùng phần chồng phủ 30 m dọc ranh để tránh khe hở khi vẽ, không thay đổi kết nối của mạng định tuyến. Bản đồ trục đường dùng nền sáng và không tải ảnh nền phụ. Có thể chạy `python scripts/build_road_context.py` để tạo riêng ảnh `public/data/road-context.webp` từ lớp `gis_osm_roads_free` (cần thêm GeoPandas và Pillow). Hai tệp này không tham gia thống kê đường thiếu buýt. Riêng hình học cầu Đồng Nai và các cầu trùng khớp ở ranh giới được dùng để nối lớp hiển thị buýt qua sông.
 

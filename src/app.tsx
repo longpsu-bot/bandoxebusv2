@@ -1,6 +1,7 @@
 import { type Overlay, type Tag, overlayKeys, overlayNames, tags, isStreet, loadStreet } from './context'
 import { Potential, ContextLegend, overlayIcons, useCatalog, together } from './context-ui'
 import { hues } from './context-map'
+import { installVoyager, localBasemapKey, preferVoyager, saveBasemapPreference, type Voyager } from './voyager'
 import { createRoot } from 'react-dom/client'
 import { useState, useMemo, useEffect, useRef, Fragment } from 'react'
 import {
@@ -91,6 +92,8 @@ import { PointIcon, StopIcon } from './points'
 import { Atlas, Drawing, Pick, type ColorMode, type Corridor } from './map'
 import { loadRoadReview, roadViews, type ReviewData } from './corridor-map'
 import { RoadReviewLegend, RoadViews } from './corridor-review'
+import { defaultFacilities, facilityLayers, type FacilityKey, type FacilitySelection } from './road-facilities'
+import { FacilityPicker, FacilityRows } from './facility-menu'
 import { mainRoadIndex, roadSearchResults } from './road-search'
 import '@fontsource/be-vietnam-pro/400.css'
 import '@fontsource/be-vietnam-pro/500.css'
@@ -137,7 +140,8 @@ const layersFor = (s: Selection): Visibility => ({
   network: !s.route,
   centerline: true,
   stops: !!s.route || s.tab === 'stops',
-  hubs: !s.route && (s.mode === 'network' || (s.mode === 'roads' && !s.scope)),
+  hubs: !s.route && s.mode === 'network',
+  facilities: defaultFacilities(),
   metroLine: true,
   mainOnly: true,
   volume:
@@ -189,6 +193,9 @@ function App({ db }: { db: Store }) {
     [back, setBack] = useState<Selection[]>([])
   const [ready, setReady] = useState(false),
     [fatal, setFatal] = useState(false)
+  const [cartoKey, setCartoKey] = useState('')
+  const [cartoEnabled, setCartoEnabled] = useState(preferVoyager)
+  const [voyager, setVoyager] = useState<Voyager>()
   const [layers, setLayers] = useState(layersFor(sel)),
     [popup, setPopup] = useState(''),
     [tool, setTool] = useState<Drawing>('')
@@ -216,6 +223,10 @@ function App({ db }: { db: Store }) {
   const [reviewError, setReviewError] = useState(false)
   const [reviewAttempt, retryReview] = useState(0)
   const reviewActive = isRoad && !scope && roadReview
+  const [facilityEdit, editFacilities] = useState<FacilityKey>()
+  function setFacilitySelection(key: FacilityKey, selection: FacilitySelection) {
+    setLayers(prev => ({ ...prev, facilities: { ...prev.facilities, [key]: selection } }))
+  }
   const axisIndex = useMemo(() => reviewActive && reviewData
     ? mainRoadIndex(reviewData, db.data.wards) : undefined, [reviewActive, reviewData, db])
   useEffect(() => {
@@ -512,6 +523,33 @@ function App({ db }: { db: Store }) {
     return () => a.destroy()
   }, [db])
   useEffect(() => {
+    const request = new AbortController()
+    localBasemapKey(request.signal).then(setCartoKey).catch(() => {})
+    return () => request.abort()
+  }, [])
+  useEffect(() => {
+    const a = atlas.current
+    if (!a || !ready || !cartoKey || !cartoEnabled) return
+    const request = new AbortController()
+    let installed: Voyager | undefined
+    const fallback = () => {
+      if (request.signal.aborted) return
+      setCartoEnabled(false)
+      notify('Không tải được CARTO Voyager. Đã chuyển về nền bản đồ cục bộ.')
+    }
+    a.onVoyagerError = fallback
+    installVoyager(a.map, cartoKey, request.signal).then(result => {
+      installed = result
+      setVoyager(result)
+    }).catch(fallback)
+    return () => {
+      request.abort()
+      a.onVoyagerError = () => {}
+      if (a.map.style) installed?.remove()
+      setVoyager(undefined)
+    }
+  }, [ready, cartoKey, cartoEnabled])
+  useEffect(() => {
     const a = atlas.current
     if (!a) return
     a.onPick = pickAt
@@ -528,13 +566,13 @@ function App({ db }: { db: Store }) {
     if (a && ready) {
       a.update(sel, view, layers, palette, pinned, {
         active: reviewActive, data: reviewData,
-      })
+      }, voyager)
       if (place.current) {
         a.context.locate(place.current)
         place.current = undefined
       }
     }
-  }, [sel, view, layers, ready, tool, back, palette, pinned, reviewActive, reviewData])
+  }, [sel, view, layers, ready, tool, back, palette, pinned, reviewActive, reviewData, voyager])
   useEffect(() => {
     if (ready) atlas.current?.markSection(junction)
   }, [junction, ready])
@@ -1103,17 +1141,33 @@ function App({ db }: { db: Store }) {
                 className="floating layerBtn"
                 title="Lớp bản đồ"
                 aria-label="Lớp bản đồ"
-                onClick={() => trigger('layers')}
+                onClick={() => { editFacilities(undefined); trigger('layers') }}
               >
                 <Layers />
                 <span>Lớp bản đồ</span>
               </button>
-              {popup === 'layers' && (
-                <div className="drop tools layerDrop">
+              {popup === 'layers' && (reviewActive && facilityEdit ? (
+                <div className="drop tools layerDrop roadLayerMenu" key={facilityEdit}>
+                  <FacilityPicker source={facilityEdit} layers={layers.facilities} change={setFacilitySelection}
+                    back={() => editFacilities(undefined)} />
+                </div>
+              ) : (
+                <div className={'drop tools layerDrop' + (reviewActive ? ' roadLayerMenu' : '')} key="layers">
                   <label>Lớp bản đồ</label>
+                  {reviewActive && <FacilityRows layers={layers.facilities} change={setFacilitySelection} open={editFacilities} />}
+                  {reviewActive && <label className="extraLayers">Giao thông và nền bản đồ</label>}
+                  {cartoKey && (
+                    <button data-layer="voyager" aria-pressed={cartoEnabled} onClick={() => {
+                      saveBasemapPreference(!cartoEnabled)
+                      setCartoEnabled(!cartoEnabled)
+                    }}>
+                      Nền CARTO Voyager
+                      <i className={cartoEnabled ? 'checked' : ''} />
+                    </button>
+                  )}
                   {Object.entries({
-                    network: reviewActive ? 'Lộ trình xe buýt' : route ? 'Hiện các tuyến khác' : 'Mạng tuyến',
-                    ...(reviewActive ? { metroLine: 'Metro số 1', hubs: 'Bến xe' } : {}),
+                    network: reviewActive ? 'Đường có buýt' : route ? 'Hiện các tuyến khác' : 'Mạng tuyến',
+                    ...(reviewActive ? { metroLine: 'Metro số 1' } : {}),
                     ...(!reviewActive ? { stops: 'Điểm dừng', volume: 'Vị trí ghi nhận vé', codes: 'Nhãn mã tuyến' } : {}),
                     ...(mode === 'network' && !route && !layers.stops && !layers.volume && !sel.filter
                       ? { hubs: 'Ga metro và bến xe' }
@@ -1129,7 +1183,7 @@ function App({ db }: { db: Store }) {
                     <button
                       key={k}
                       data-layer={k}
-                      aria-pressed={layers[k as keyof Visibility]}
+                      aria-pressed={!!layers[k as keyof Visibility]}
                       disabled={
                         (k === 'volume' && (!!route || !!view.metro)) ||
                         ((k === 'network' || k === 'stops') && !!view.metro && !sel.station) ||
@@ -1175,7 +1229,7 @@ function App({ db }: { db: Store }) {
                     Đặt lại các lớp
                   </button>
                 </div>
-              )}
+              ))}
             </div>
           </div>
           {tool && (
@@ -1274,7 +1328,8 @@ function App({ db }: { db: Store }) {
               </span>
             )}
             {reviewActive ? (
-              <RoadReviewLegend bus={layers.network} roads={layers.roads} hubs={layers.hubs} metro={layers.metroLine}
+              <RoadReviewLegend bus={layers.network} roads={layers.roads}
+                facilities={facilityLayers.some(l => layers.facilities[l.key].enabled)} metro={layers.metroLine}
                 setOverlay={(roads, network) => {
                   if (!network) keep('')
                   setLayers(prev => ({ ...prev, roads, network }))
@@ -1360,14 +1415,19 @@ function App({ db }: { db: Store }) {
               </span>
             ))}
           </div>
-          <details className="credits">
+          {voyager ? (
+            <div className="credits voyagerCredits">
+              <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+              <a href="https://carto.com/attribution/" target="_blank" rel="noreferrer">© CARTO</a>
+            </div>
+          ) : <details className="credits">
             <summary aria-label="Ghi công bản đồ">
               <Info />
             </summary>
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
               © OpenStreetMap contributors
             </a>
-          </details>
+          </details>}
           {(st || tk) && (
             <div className="detail floating">
               <button className="close" aria-label="Đóng" onClick={clearDetail}>

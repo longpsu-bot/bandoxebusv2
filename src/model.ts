@@ -122,6 +122,7 @@ export type Selection = {
   filter: string
 }
 export type Visibility = {
+  facilities: import('./road-facilities').FacilityVisibility
   minimal: boolean
   roads: boolean
   labels: boolean

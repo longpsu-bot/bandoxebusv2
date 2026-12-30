@@ -20,10 +20,9 @@ export const tile = (fill: string, body: string, shape = 'round') => {
     '</g></svg>'
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
 }
-export const roadTerminalIcon = symbolUrl('terminal')
 const icons: Record<StopKind, string> = {
   bus: symbolUrl('bus'),
-  terminal: roadTerminalIcon,
+  terminal: symbolUrl('terminal'),
   metro: symbolUrl('metro'),
   ferry: symbolUrl('ferry'),
   other: tile('#60717a', '<circle cx="16" cy="16" r="5.5"/>'),

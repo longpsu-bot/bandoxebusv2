@@ -1,7 +1,7 @@
 """Exercise the running local application with Chromium."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
-import sys,zipfile,io,time,os
+import sys,zipfile,io,time,os,re
 from xml.etree import ElementTree as ET
 
 out=Path(__file__).parent
@@ -11,14 +11,19 @@ def test():
         browser=pw.chromium.launch(channel='chrome',headless=True,args=['--enable-unsafe-swiftshader','--enable-webgl','--ignore-gpu-blocklist'])
         try:
             p=browser.new_page(viewport={'width':1440,'height':900},accept_downloads=True)
+            # This suite checks offline behavior, even on machines configured for CARTO.
+            p.add_init_script("localStorage.setItem('buyt.basemap', 'local')")
             p.set_default_timeout(10000)
             def issue(t):
-                errors.append(t);print('ERROR',str(t)[:320],flush=True)
+                message = re.sub(r'([?&]key=)[^&\s]+', r'\1[redacted]', str(t))
+                errors.append(message);print('ERROR',message[:320],flush=True)
             p.on('pageerror',lambda e:issue(e))
             p.on('console',lambda m:issue(m.text) if m.type=='error' else None)
             base=os.environ.get('TEST_URL','http://127.0.0.1:8746/').rstrip('/')+'/'
             p.on('request',lambda r:issue(r.url) if r.url.startswith('http') and (not r.url.startswith(base) or r.method!='GET') else None)
             context_requests=[]
+            road_requests=[]
+            p.on('request',lambda r:road_requests.append(r.url) if '/data/' in r.url else None)
             p.on('request',lambda r:context_requests.append(r.url.split('/')[-1]) if '/data/context/' in r.url else None)
             p.goto(base,wait_until='domcontentloaded',timeout=60000)
             loc=p.locator
@@ -50,22 +55,37 @@ def test():
             expect(loc('.legend img[alt="Bến xe"]')).to_have_count(1)
             click('nav button:has-text("Trục đường")')
             expect(loc('aside')).to_have_count(0)
-            expect(loc('.reviewLegend')).to_contain_text('Bến xe')
+            expect(loc('.reviewLegend')).to_contain_text('Bến bãi')
+            expect(loc('.reviewLegend')).not_to_contain_text('Theo CS9')
             expect(loc('.reviewLegend')).to_contain_text('Metro số 1')
             expect(loc('.serviceScale span')).to_have_text(['Buýt trên trục chính'])
             def legend_colors():
                 return loc('.serviceScale i').evaluate_all('els=>els.map(el=>getComputedStyle(el).backgroundColor)')
             combined_colors=legend_colors()
             assert combined_colors==['rgb(8, 107, 107)']
+            only=loc('.mainRoadToggle')
+            expect(only).to_have_attribute('aria-checked','true')
+            expect(loc('.reviewLegend')).not_to_contain_text('Lộ trình khác')
+            expect(only).to_have_text('Chỉ trục chính')
+            expect(loc('.reviewLegend')).not_to_contain_text('Rà mốc')
+            expect(loc('.reviewLegend')).not_to_contain_text('Sơ đồ Sở')
+            expect(loc('.reviewLegend')).not_to_contain_text('Mốc V5')
+            expect(loc('.sourceModes, .auditPanel, .appendixCount, .diagramKey')).to_have_count(0)
+            bus_switch=loc('.busRoadToggle')
+            expect(bus_switch).to_have_attribute('aria-checked','true')
+            bus_switch.click()
+            expect(bus_switch).to_have_attribute('aria-checked','false')
+            expect(loc('.serviceScale')).to_have_count(0)
+            expect(loc('.reviewRoadRank')).to_contain_text('Trục liên vùng')
+            expect(loc('.ringKey button')).to_have_count(2)
+            bus_switch.click()
+            expect(loc('.serviceScale')).to_be_visible()
             expect(loc('.ringKey button')).to_have_count(2)
             expect(loc('.ringKey span')).to_have_text('Thi công')
             expect(loc('.ringKey .ringPending')).to_have_css('border-top-style','dashed')
             click('.ringKey button')
             inp=loc('.search input')
             expect(inp).to_have_attribute('placeholder','Tìm đường, khu vực, xã, phường…')
-            only=loc('.mainRoadToggle')
-            expect(only).to_have_attribute('aria-checked','true')
-            expect(loc('.reviewLegend')).not_to_contain_text('Lộ trình khác')
             inp.fill('cau ong buong')
             expect(loc('.results')).to_contain_text('Cầu Ông Buông 1',timeout=15000)
             expect(loc('.results')).to_contain_text('Cầu Ông Buông 2')
@@ -139,9 +159,45 @@ def test():
             click('button[aria-label="Xem khu vực"]')
             click('.colorDrop button:has-text("Đồng Nai")')
             click('.layerBtn')
-            click('button[data-layer="hubs"]')
-            expect(loc('.reviewLegend')).not_to_contain_text('Bến xe')
-            click('button[data-layer="hubs"]')
+            expect(loc('button[data-layer="hubs"]')).to_have_count(0)
+            expect(loc('.facilityCount')).to_have_text(['104 ghim','22 ghim','24 ghim','112 ghim'])
+            click('button[data-layer="qd568"]')
+            click('button[data-layer="cs9"]')
+            expect(loc('.facilityCount')).to_have_text(['104 ghim','22 ghim','0/24 ghim','20/112 ghim'])
+            expect(loc('.facilityRows label small')).to_have_text('146 vị trí')
+            click('button[data-layer="projects"]')
+            expect(loc('.facilityRows label small')).to_have_text('124 vị trí')
+            click('button[data-layer="projects"]')
+            click('button[data-layer="qd568"]')
+            click('button[data-layer="cs9"]')
+            click('button[data-items="existing"]')
+            temporary=loc('button[aria-label="Bến tạm"]')
+            expect(temporary).to_have_attribute('aria-checked','true')
+            temporary.click()
+            expect(loc('.facilityBack small')).to_have_text('54/104 ghim')
+            temporary.click()
+            loc('.facilitySearch input').fill('Trung tâm')
+            expect(loc('button[data-site]')).to_have_count(35)
+            expect(loc('button[data-site=D083]')).to_have_count(0)
+            click('.facilityBack')
+            click('button[data-items="projects"]')
+            expect(loc('.projectSources b')).to_have_text(['6','10','5','1'])
+            expect(loc('button[data-site=D083]')).to_contain_text('Bến xe Gia Định')
+            expect(loc('button[data-site=D083]')).to_contain_text('Thi công')
+            expect(loc('.facilityGroupName small')).to_have_text(['1/1','21/21'])
+            click('button[aria-label="Thi công"]')
+            expect(loc('.facilityBack small')).to_have_text('21/22 ghim')
+            click('button[aria-label="Thi công"]')
+            loc('.facilitySearch input').fill('quy hoạch')
+            expect(loc('button[data-site]')).to_have_count(21)
+            for code,fill in [('D056','DB2535'), ('D057','F97909'), ('D059','40B533'), ('D010','767D85')]:
+                assert '%23'+fill in loc('button[data-site='+code+'] img').get_attribute('src')
+            click('.facilityBack')
+            for i, name in enumerate(['existing','qd568','cs9']):
+                button=loc('button[data-layer="'+name+'"]')
+                button.click()
+                expect(button).to_have_attribute('aria-pressed','false' if i == 0 else 'true')
+                button.click()
             click('.layerBtn')
             click('button[aria-label="Xem khu vực"]')
             click('.colorDrop button:has-text("Bình Dương")')
@@ -153,6 +209,12 @@ def test():
             expect(loc('.roadViews')).to_be_visible()
             click('.roadViews button:first-child')
             expect(loc('.reviewLegend')).to_be_visible()
+            assert any('/corridor-review.json' in url for url in road_requests)
+            assert not any(re.search(r'/(axes-appendix|pl-review|hinh-2-1)',url) for url in road_requests)
+            if 'roads' in sys.argv:
+                assert not errors
+                print('Road review OK',flush=True)
+                return
             click('nav button:first-child')
             p.wait_for_timeout(550)
             if 'quick' not in sys.argv and 'metro' not in sys.argv:
