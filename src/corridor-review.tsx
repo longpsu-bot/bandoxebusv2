@@ -19,6 +19,7 @@ export function RoadViews({ review, change }: { review: boolean; change: (value:
 }
 
 export function RoadReviewLegend({
+  water,
   bus,
   facilities,
   roads,
@@ -31,6 +32,7 @@ export function RoadReviewLegend({
   toggleMain,
   zoom,
 }: {
+  water: React.ReactNode
   bus: boolean
   facilities: boolean
   roads: boolean
@@ -109,6 +111,7 @@ export function RoadReviewLegend({
           </span>
         )}
       </div>}
+      {water}
       <div className="roadSwitches">
         <button
           className="mainRoadToggle"

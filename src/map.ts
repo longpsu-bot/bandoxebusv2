@@ -37,6 +37,7 @@ import { addFacilityIcons, facilityById, facilityDetails, facilityIds, facilityL
 import { roadInk } from './road-palette'
 import { closestCodes, reviewBusPaths, splitZoom } from './review-buses'
 import { installRings, ringLayers } from './ring-roads'
+import { installWaterbus, waterFeatures, waterDetails, waterOverview, waterLayers, waterways, service } from './waterbus'
 import { StrandSource, type Segment } from './strand-source'
 import { detailLevel, displayPath } from './curves'
 import type { Geometry, FeatureCollection } from 'geojson'
@@ -120,6 +121,7 @@ export class Atlas {
   private mainOnly = true
   private busPopup?: maplibregl.Popup
   private facilityPopup?: maplibregl.Popup
+  private waterState = ''
   private facilityState = ''
   private reviewScale = new ScaleControl({ maxWidth: 76, unit: 'metric' })
   map: GL
@@ -219,7 +221,16 @@ export class Atlas {
         this.hideTip()
         return
       }
-      if (hit[0]?.kind === 'facility') {
+      if (hit[0]?.kind === 'water') {
+        this.onPick([])
+        const { codes, title } = hit[0].id
+        this.facilityPopup = new maplibregl.Popup({
+          className: 'contextTip', offset: 12, maxWidth: '310px', closeOnClick: false, closeOnMove: true,
+        }).setLngLat(e.lngLat).setDOMContent(waterDetails(codes, title, () => {
+          this.facilityPopup?.remove()
+          this.onPick([{ kind: 'route', id: service }])
+        })).addTo(m)
+      } else if (hit[0]?.kind === 'facility') {
         const point = facilityById(hit[0].id)
         if (point) {
           this.onPick([])
@@ -280,6 +291,8 @@ export class Atlas {
         }
         this.hover(v.kind === 'route' && a.length === 1 ? v.id : undefined)
         let text = ''
+        if (v.kind === 'water') text = [v.id.title, ...waterways.filter(w => v.id.codes.includes(w.code))
+          .map(w => w.code + ' · ' + (w.code === service ? 'Đang khai thác' : 'Tham khảo'))].filter(Boolean).join(' · ')
         if (v.kind === 'facility') {
           const point = facilityById(v.id)
           if (point && v.facility) text = [point.name, facilityLayers.find(l => l.key === v.facility)?.label,
@@ -380,8 +393,8 @@ export class Atlas {
         ? ['wardsFill']
         : mode === 'roads' && !scope && !this.session?.route
           ? this.reviewActive
-            ? [...facilityIds, ...(overview ? ['review-overview'] : ['review-bus', 'ring-lit', 'review-bus-below']), 'road-stations', 'road-station-names']
-            : ['axis']
+            ? [...facilityIds, ...waterLayers, ...(overview ? ['review-overview'] : ['review-bus', 'ring-lit', 'review-bus-below']), 'road-stations', 'road-station-names']
+            : [...waterLayers, 'axis']
           : [
               'pinIcon',
               'marker',
@@ -399,6 +412,7 @@ export class Atlas {
               'stopCluster',
               'tickets',
               'stops',
+              ...waterLayers,
               'badge',
               'network',
               'activeLine',
@@ -415,6 +429,14 @@ export class Atlas {
     for (const key of layers) {
       const a = items.filter((it) => it.layer.id === key)
       if (a.length) {
+        if (waterLayers.includes(key)) {
+          const p = a[0].properties
+          const matches = key === 'water-service' || key === 'water-reference'
+            ? items.filter(f => ['water-service', 'water-reference'].includes(f.layer.id)) : [a[0]]
+          const codes = [...new Set(matches.flatMap(f => String(f.properties.code).split(',')))]
+          const title = [p.role, p.name, p.extra && 'Saigon Waterbus'].filter(Boolean).join(' · ')
+          return [{ kind: 'water', id: { codes, title } }]
+        }
         const source = facilityLayers[facilityIds.indexOf(key)]
         if (source) return [{ kind: 'facility', id: a[0].properties.key, facility: source.key }]
         if (key === 'review-overview') {
@@ -870,6 +892,7 @@ export class Atlas {
     })
     installReviewLabels(m)
     installRings(m)
+    installWaterbus(m)
     // Show unmatched eBMS geometry even where a wider OSM road runs underneath.
     m.moveLayer('review-bus-local', 'review-bus')
     m.moveLayer('road-location', 'review-bus')
@@ -1220,6 +1243,18 @@ export class Atlas {
     this.show('ring-stats', ringOverview && !reviewActive)
     this.show('ring-lit', useReviewRoads && useReviewBuses)
     showRoadReview(m, useReviewRoads, reviewActive, useReviewBuses, layers.labels, layers.mainOnly)
+    const water = waterOverview(sel)
+    const showWater = water && layers.waterbus.length > 0
+    const useStopLayer = mode === 'network' && layers.stops
+    const waterState = showWater ? JSON.stringify([layers.waterbus, useStopLayer]) : ''
+    if (waterState !== this.waterState) {
+      this.waterState = waterState
+      this.facilityPopup?.remove()
+      this.data('waterbus', showWater ? waterFeatures(this.store, layers.waterbus, useStopLayer) : fc([]))
+    }
+    for (const key of ['water-case', ...waterLayers])
+      this.show(key, showWater && (key === 'water-codes' ? layers.labels && (roadMode || layers.codes)
+        : key !== 'water-names' || layers.labels))
     for (const id of ['axisEdge', 'axis', 'axisBand']) this.show(id, !reviewActive)
     const metro = view.metro
     const showV = layers.volume && !route && !metro
@@ -1305,7 +1340,8 @@ export class Atlas {
     this.grouped = palette === 'group' && !background
     this.strands.configure(
       this.grouped ? 'g' : palette === 'routes' && !background ? 'p' : 's',
-      route || codes.length === this.store.data.routes.length ? null : codes,
+      water ? codes.filter(code => code !== service)
+        : route || codes.length === this.store.data.routes.length ? null : codes,
     )
     const alignmentChanged = this.centerline !== layers.centerline
     this.centerline = layers.centerline
@@ -1485,13 +1521,13 @@ export class Atlas {
       duration,
     })
   }
-  fit(g: Geometry) {
+  fit(g: Geometry, bottom = 78) {
     const small = this.map.getContainer().offsetWidth < 560
     const compactRoute = this.minimal && small && this.session?.route
     this.map.fitBounds(bounds(g) as LngLatBoundsLike, {
       padding: {
         top: small ? 68 : 95,
-        bottom: small ? 48 : 78,
+        bottom: small ? 48 : bottom,
         left: compactRoute ? 54 : small ? 24 : 58,
         right: compactRoute ? 58 : small ? 45 : 65,
       },

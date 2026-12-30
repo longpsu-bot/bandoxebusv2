@@ -1,0 +1,125 @@
+.legend .waterKey, .waterKey button {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: inherit;
+  color: #24434e;
+  font-weight: 600;
+}
+.waterKey button {
+  padding: 4px 0;
+  white-space: nowrap;
+}
+.waterKey .waterToggle {
+  gap: 6px;
+}
+.legend .waterToggle i {
+  width: 31px;
+  height: 18px;
+  border-radius: 10px;
+  background: #84949e;
+}
+.waterToggle i::before {
+  content: '';
+  display: block;
+  margin: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+}
+.waterKey .waterToggle[aria-checked='true'] i {
+  background: #007569;
+}
+.waterToggle[aria-checked='true'] i::before {
+  transform: translateX(13px);
+}
+.waterKey button:hover, .waterKey svg, .waterPicker a, .waterDetails a,
+.waterDetails button, .waterPicker .waterFocus {
+  color: var(--teal);
+}
+.legend .waterKey span {
+  color: #415864;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.legend .waterKey .waterStroke {
+  display: inline-block;
+  width: 18px;
+  border-top: 3px solid #7151b2;
+}
+.legend .waterKey .proposed {
+  border-top: 3px dashed #0066b1;
+  border-radius: 0;
+}
+.waterRow, .waterChoice {
+  display: flex;
+  align-items: center;
+}
+.waterRow button:first-child, .waterChoice button:first-child {
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+}
+.waterRow small, .waterBack small {
+  margin-left: auto;
+  color: #546d77;
+  font-size: 12px;
+}
+.waterRow button[data-layer], .waterChoice .waterFocus {
+  width: auto;
+  padding-inline: 10px 12px;
+}
+.drop.layerDrop.waterPicker {
+  width: 328px;
+}
+.waterPicker .waterBack {
+  font-weight: 600;
+  font-size: 14px;
+}
+.waterPicker p, .waterDetails p {
+  margin: 5px 12px 12px;
+  line-height: 1.55;
+  color: #506670;
+  font-size: 12px;
+}
+.waterChoice span {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.waterChoice i {
+  flex: none;
+}
+.waterChoice strong {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  gap: 8px;
+  font-weight: 600;
+}
+.waterChoice b {
+  width: 25px;
+  border-width: 3px 0 0;
+}
+.waterDetails strong, .waterDetails b {
+  display: block;
+  margin-bottom: 4px;
+}
+.waterDetails p {
+  margin: 3px 0 6px;
+}
+.waterDetails button {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.waterDetails strong:not(:first-child) {
+  border-top: 1px solid #d9e2e5;
+  margin-top: 8px;
+  padding-top: 8px;
+}

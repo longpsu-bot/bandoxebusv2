@@ -102,13 +102,15 @@ import '@fontsource/be-vietnam-pro/700.css'
 import './style.css'
 import './context.css'
 import { MetroPanel, exportMetro } from './metro'
+import { waterCodes, waterOverview, waterPath } from './waterbus'
+import { WaterKey, WaterPicker, WaterRow } from './waterbus-controls'
 
 const root = createRoot(document.getElementById('root')!)
 const menus = [
   ['network', 'Toàn mạng', Network],
   ['wards', 'Địa bàn', MapPinned],
   ['volume', 'Trạm & vé', ChartColumn],
-  ['roads', 'Trục đường', Waypoints],
+  ['roads', 'Trục đường & Bến bãi', Waypoints],
   ['metro', 'Metro và Buýt', TrainFront],
 ] as const
 const tools = [
@@ -132,6 +134,7 @@ const defaults = (mode: Mode): Selection => ({
   filter: '',
 })
 const layersFor = (s: Selection): Visibility => ({
+  waterbus: waterCodes,
   minimal: true,
   wards: s.mode === 'wards',
   labels: true,
@@ -224,6 +227,19 @@ function App({ db }: { db: Store }) {
   const [reviewAttempt, retryReview] = useState(0)
   const reviewActive = isRoad && !scope && roadReview
   const [facilityEdit, editFacilities] = useState<FacilityKey>()
+  const water = waterOverview(sel)
+  const lastWater = useRef(waterCodes)
+  const openWater = () => { editFacilities(undefined); setPopup('water') }
+  const changeWater = (waterbus: string[]) => {
+    lastWater.current = waterbus.length ? waterbus : waterCodes
+    setLayers(prev => ({ ...prev, waterbus }))
+  }
+  const toggleWater = () => {
+    if (layers.waterbus.length) lastWater.current = layers.waterbus
+    const waterbus = layers.waterbus.length ? [] : lastWater.current
+    setLayers(prev => ({ ...prev, waterbus }))
+  }
+  const waterKey = water ? <WaterKey enabled={layers.waterbus} open={openWater} toggle={toggleWater} /> : null
   function setFacilitySelection(key: FacilityKey, selection: FacilitySelection) {
     setLayers(prev => ({ ...prev, facilities: { ...prev.facilities, [key]: selection } }))
   }
@@ -261,7 +277,7 @@ function App({ db }: { db: Store }) {
     find('')
     setPage(0)
     setPopup('')
-    setLayers(old => ({ ...layersFor(sel), minimal: old.minimal }))
+    setLayers(old => ({ ...layersFor(sel), minimal: old.minimal, waterbus: old.waterbus }))
   }
   const view = useMemo(() => db.view(sel), [db, sel])
   const types = useMemo(() => {
@@ -375,6 +391,7 @@ function App({ db }: { db: Store }) {
       ...layersFor(next),
       ...(next.mode === 'area' && active.length ? { volume: false } : {}),
       centerline: old.centerline,
+      waterbus: old.waterbus,
       codes: old.codes,
       minimal: old.minimal,
     }))
@@ -1153,6 +1170,11 @@ function App({ db }: { db: Store }) {
                 <Layers />
                 <span>Lớp bản đồ</span>
               </button>
+              {water && popup === 'water' && <WaterPicker enabled={layers.waterbus} change={changeWater}
+                back={() => setPopup('layers')} focus={code => {
+                  setPopup('')
+                  atlas.current?.fit({ type: 'LineString', coordinates: waterPath(db, code) }, 122)
+                }} />}
               {popup === 'layers' && (reviewActive && facilityEdit ? (
                 <div className="drop tools layerDrop roadLayerMenu" key={facilityEdit}>
                   <FacilityPicker source={facilityEdit} layers={layers.facilities} change={setFacilitySelection}
@@ -1163,6 +1185,7 @@ function App({ db }: { db: Store }) {
                   <label>Lớp bản đồ</label>
                   {reviewActive && <FacilityRows layers={layers.facilities} change={setFacilitySelection} open={editFacilities} />}
                   {reviewActive && <label className="extraLayers">Giao thông và nền bản đồ</label>}
+                  {water && <WaterRow enabled={layers.waterbus} open={openWater} toggle={toggleWater} />}
                   {cartoKey && (
                     <button data-layer="voyager" aria-pressed={cartoEnabled} onClick={() => {
                       saveBasemapPreference(!cartoEnabled)
@@ -1337,7 +1360,7 @@ function App({ db }: { db: Store }) {
               </span>
             )}
             {reviewActive ? (
-              <RoadReviewLegend bus={layers.network} roads={layers.roads}
+              <RoadReviewLegend bus={layers.network} roads={layers.roads} water={waterKey}
                 labels={layers.labels} toggleLabels={toggleRoadLabels} toggleBus={toggleRoadBuses}
                 facilities={facilityLayers.some(l => layers.facilities[l.key].enabled)} metro={layers.metroLine}
                 setOverlay={(roads, network) => {
@@ -1368,6 +1391,7 @@ function App({ db }: { db: Store }) {
               </span>
             ) : layers.volume ? (
               <>
+                {waterKey}
                 <strong>Vé/ngày</strong>
                 {['< 20', '20 – < 80', '80 – < 250', '≥ 250'].map((n, i) => (
                   <span key={n}>
@@ -1385,7 +1409,7 @@ function App({ db }: { db: Store }) {
                         <i className="swatch busLine" />
                         Tuyến buýt
                       </span>
-                      {view.visible.some((r) => r.code === 'SWB1') && (
+                      {!water && view.visible.some((r) => r.code === 'SWB1') && (
                         <span>
                           <i className="swatch riverLine" />
                           Buýt sông
@@ -1400,6 +1424,7 @@ function App({ db }: { db: Store }) {
                       </span>
                     </>
                   ))}
+                {waterKey}
                 {isRoad && !scope && (
                   <>
                     <span><i className="swatch" style={{borderColor:'#596579',borderTopWidth:6}} />Vành đai 2, 3</span>
